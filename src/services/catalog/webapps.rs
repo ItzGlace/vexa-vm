@@ -109,13 +109,30 @@ pub(super) const ENTRIES: &[Manifest] = &[
 macro_rules! stack {
     ($app:literal, $port:literal, $image:literal, $body:expr) => {
         concat!(
-            "app=vexa-", $app, "\nport=", $port, "\nimage=", $image, "\n",
+            "app=vexa-",
+            $app,
+            "\nport=",
+            $port,
+            "\nimage=",
+            $image,
+            "\n",
             r#"
 umask 077
 base=/var/lib/$app
 test ! -e "$base"
 test ! -L "$base"
+for sockets in /proc/net/tcp /proc/net/tcp6; do
+    if test -r "$sockets"; then
+        awk -v p="$(printf ':%04X$' "$port")" '$2 ~ p && $4 == "0A" { exit 1 }' "$sockets"
+    fi
+done
+policy=unless-stopped
+if [ "$start_on_boot" = 1 ]; then policy=always; fi
+unset DOCKER_API_VERSION
 docker_install
+if test "$app" = vexa-gitlab; then
+    curl -qs --noproxy '*' --max-time 10 --resolve "$fqdn:443:127.0.0.1" "https://$fqdn/" -o /dev/null
+fi
 if docker container inspect "$app" >/dev/null 2>&1; then exit 1; fi
 if docker network inspect "$app" >/dev/null 2>&1; then exit 1; fi
 docker pull "$image" >/dev/null
@@ -175,9 +192,11 @@ await_service 60 docker exec "$app-db" healthcheck.sh --connect --innodb_initial
 }
 
 const WORDPRESS: &str = stack!(
-    "wordpress", "8080",
+    "wordpress",
+    "8080",
     "docker.io/library/wordpress@sha256:0e2cddfaa14243973d6954a01d82f73e6c493cb350b4458a1a9230694118b311",
-    database!(r#"
+    database!(
+        r#"
 secret setup
 docker run --rm -i --network none --entrypoint php "$image" \
     -r 'echo "setup:", password_hash(stream_get_contents(STDIN), PASSWORD_BCRYPT), PHP_EOL;' \
@@ -204,13 +223,16 @@ protected() {
 }
 await_service 60 protected
 printf 'user = "setup:%s"\n' "$(cat "$base/setup")" | http_ok --config - "$installer"
-"#)
+"#
+    )
 );
 
 const NEXTCLOUD: &str = stack!(
-    "nextcloud", "8081",
+    "nextcloud",
+    "8081",
     "docker.io/library/nextcloud@sha256:8c1f902eaa3790823facb734357a6697d606ef483a19a9db2b4999635085cfe1",
-    database!(r#"
+    database!(
+        r#"
 secret admin
 docker run -d --name "$app" --network "$app" --restart "$policy" \
     -p 127.0.0.1:8081:80 -v "$data:/var/www/html" \
@@ -224,11 +246,13 @@ installed() {
         grep -Eq '"installed"[[:space:]]*:[[:space:]]*true'
 }
 await_service 120 installed
-"#)
+"#
+    )
 );
 
 const GRAFANA: &str = stack!(
-    "grafana", "3000",
+    "grafana",
+    "3000",
     "docker.io/grafana/grafana@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7",
     r#"
 secret admin
@@ -242,7 +266,8 @@ await_service 60 http_ok http://127.0.0.1:3000/api/health
 );
 
 const PROMETHEUS: &str = stack!(
-    "prometheus", "9090",
+    "prometheus",
+    "9090",
     "docker.io/prom/prometheus@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c",
     r#"
 docker run -d --name "$app" --network "$app" --restart "$policy" \
@@ -259,10 +284,10 @@ test "$(printf '%s' "$fqdn" | wc -c)" -le 253
 printf '%s\n' "$fqdn" | LC_ALL=C grep -Eq '^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$'
 "#,
     stack!(
-        "gitlab", "8929",
+        "gitlab",
+        "8929",
         "docker.io/gitlab/gitlab-ce@sha256:ee679d1bf127f7494bf39b8028193b4fab2dc71705856c19fc6f78ef94fc3716",
         r#"
-curl -qs --noproxy '*' --max-time 10 --resolve "$fqdn:443:127.0.0.1" "https://$fqdn/" -o /dev/null
 config=$(volume config)
 logs=$(volume logs)
 docker run -d --name "$app" --network "$app" --restart "$policy" \
@@ -286,5 +311,31 @@ pub(super) fn script(id: &str) -> Option<&'static str> {
         "grafana" => Some(GRAFANA),
         "prometheus" => Some(PROMETHEUS),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn webapps_pin_images_and_keep_guest_ports_local() {
+        for app in ENTRIES {
+            let body = script(app.id).unwrap();
+            assert!(body.contains("docker_install"));
+            assert!(body.contains("test ! -L \"$base\""));
+            assert!(body.contains("await_service "));
+            assert!(!body.contains("docker rm"));
+            assert!(!body.contains("docker.sock"));
+            assert!(!app.retry_safe);
+            for line in body.lines().filter(|line| line.contains("docker.io/")) {
+                let (_, digest) = line.split_once("@sha256:").unwrap();
+                assert_eq!(digest.len(), 64);
+                assert!(digest.bytes().all(|byte| byte.is_ascii_hexdigit()));
+            }
+            let port = app.ports[0].split('/').next().unwrap();
+            assert!(body.contains(&format!("-p 127.0.0.1:{port}:")));
+            assert_eq!(body.matches("-p ").count(), 1);
+        }
     }
 }

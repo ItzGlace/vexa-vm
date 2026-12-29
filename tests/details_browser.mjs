@@ -96,6 +96,8 @@ try {
   await page.evaluate(() => document.documentElement.dataset.theme = "dark");
   for (const key of ["overview", "resources", "storage", "network", "security", "backups", "access", "audit"]) {
     await page.click("[data-vm-tab=" + key + "]");
+    assert.ok(await page.locator("[data-vm-tab=" + key + "]").evaluate(tab =>
+      tab.scrollWidth <= tab.clientWidth + 1), "Clipped VM navigation label " + key);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Overflow on mobile tab " + key);
   }
   assert.deepEqual(errors, []);

@@ -70,11 +70,21 @@ try {
   await page.click("#login-form [type=submit]");
   await page.waitForURL(url + "/overall");
   const id = await page.evaluate(async () => {
+    // RFC 5737 and RFC 3849 only. These pools live in the temporary database.
+    for (const [name,cidr,gateway] of [
+      ["Lab IPv4","198.51.100.0/28","198.51.100.1"],
+      ["Lab IPv6","2001:db8:42::/124","2001:db8:42::1"],
+    ]) {
+      await window.VexaPanel.api("/api/v1/network/pools", {method:"POST",body:{
+        name,cidr,gateway,scope:"public",bridge:"virbr0",mtu:1500,enabled:true,reserved:[],
+      }});
+    }
     let id;
     for (const [n,name] of ["edge-proxy","web-01","analytics","build-runner","staging"].entries()) {
       const created = await window.VexaPanel.api("/api/v1/vms", {method:"POST",body:{
         name, hostname: name + ".example.test", os_family:"linux", vcpus:n === 2 ? 2 : 1,
         memory_mib:n === 2 ? 2048 : 1024, disk_gib:16 + n*8, start:n !== 4, root_username:"root",
+        ip_addresses: ["198.51.100." + (2 + n), "2001:db8:42::" + (2 + n)],
         traffic_limit_bytes: (n + 1) * 256 * 1024**3, network_limit_mbps:500,
       }});
       if (!id) id = created.vm.id;
@@ -95,12 +105,14 @@ try {
     if (layout === "mobile") {
       await page.setViewportSize({width:390, height:844});
       await page.emulateMedia({colorScheme:"dark"});
+      await page.evaluate(() => localStorage.removeItem("vexa.theme"));
     }
     for (const [name, path] of Object.entries(routes)) {
       const res = await page.goto(url + path);
       assert.equal(res.status(),200,path);
       assert.equal(new URL(page.url()).pathname,path);
       await page.locator("main").first().waitFor({state:"visible"});
+      assert.equal(await page.locator("html").getAttribute("data-theme"), layout === "mobile" ? "dark" : "light");
       await capture(name + "-" + layout);
       if (name === "settings") {
         await page.click('[data-settings-tab="mcp"]');
@@ -113,6 +125,7 @@ try {
       if (layout === "desktop" && name === "machines") {
         await page.locator("[data-theme-toggle]:visible").first().click();
         await capture("machines-dark");
+        await page.locator("[data-theme-toggle]:visible").first().click();
       }
     }
   }

@@ -1,7 +1,7 @@
 .vm-detail, .vm-detail .panel, .vm-detail label { min-width: 0 }
 .vm-detail small { display: block; margin-top: .3rem; font-size: .75rem; color: var(--muted); line-height: 1.5 }
 .vm-tabs { margin: 1rem 0; display: flex; gap: 1.3rem; overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid var(--line) }
-.vm-tabs button { color: var(--muted); padding: .7rem 0; white-space: nowrap; border-bottom: 2px solid transparent; font-size: .8125rem; font-weight: 500 }
+.vm-tabs button { flex: 0 0 auto; min-height: 44px; color: var(--muted); padding: .7rem 0; white-space: nowrap; border-bottom: 2px solid transparent; font-size: .8125rem; font-weight: 500 }
 .vm-tabs button:hover { color: var(--text) }
 .vm-tabs button:focus-visible { outline-offset: -2px }
 .vm-tabs [aria-selected=true] { border-color: var(--accent); color: var(--accent) }
