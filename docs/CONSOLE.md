@@ -35,3 +35,40 @@ Generation does not automatically install the public key. Use the creation form,
 or the existing Guest Tools SSH-key controls as appropriate. Unsupported browsers can use
 `ssh-keygen -t ed25519` locally. Browser downloads and AI/session transcripts must not be used as a
 private-key backup service.
+
+## Display sizing and troubleshooting
+
+The display starts in **Fit** mode. The toolbar and optional keyboard panel occupy the first
+two grid rows. The display stays in row three and takes all remaining height even when the
+keyboard panel is closed. Opening tools, changing orientation or entering fullscreen resizes
+the display without opening another session. **1:1** shows the guest at native resolution.
+**Touch pan** switches to actual size and lets a drag move the viewport instead of the guest
+pointer. Tap it again to return to fit. The browser disables the fullscreen button when the
+device lacks a fullscreen API.
+
+- **Console link unavailable** or **Session expired** — open a new link from the VM page.
+  Reusing the original one-time link will fail. Check the browser and node clocks if the timer
+  immediately expires.
+- **Connection failed** or **Connection timed out** — confirm that the guest is running and
+  the reverse proxy forwards WebSocket upgrades to the same origin at `/ws/vnc`. Keep the VNC
+  target on loopback. Do not expose the underlying port.
+- **Connection lost** — reconnect before the countdown reaches zero. Reconnecting clears
+  pending keystrokes and both clipboard fields.
+- **Connected** with a black display — confirm that the guest is displaying output with a
+  console screenshot. Check for a sleeping guest display or serial-only boot. After an upgrade
+  make sure the panel binary, templates, stylesheet and self-hosted noVNC assets are from the
+  same build and reload the page.
+
+## Browser regression test
+
+From a checkout with Chrome or Chromium installed, run `npm ci`, `npm run build`, then
+`node tests/console_browser.mjs`. Set `CHROME_PATH` to the browser executable if detection
+fails. Optionally point `VEXA_SCREENSHOTS` at a directory for screenshots of the test session.
+
+The test serves the console templates and browser assets locally and uses a disposable
+loopback RFB server. It checks both the visible rectangle and a decoded test pixel before
+any toolbar interaction, with tools open, and after closing them again. It also exercises
+resize, mobile orientation, desktop fullscreen, keyboard events, VNC clipboard traffic,
+disconnect, retry and expiry. The solid teal test framebuffer is deliberate. Chromium mobile
+emulation does not test physical iOS or Android keyboards, clipboard permission prompts,
+or a production hypervisor.

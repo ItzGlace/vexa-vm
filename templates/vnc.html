@@ -2,24 +2,77 @@
 {% block title %}Console · Vexa VM{% endblock title %}
 {% block page_id %}public-vnc{% endblock page_id %}
 {% block body %}
-<main id="main-content" class="grid h-[100dvh] grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden bg-[#01010d]" tabindex="-1">
-  <header class="z-10 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-slate-950/90 px-3 py-3 backdrop-blur-xl sm:px-5">
-    <div class="flex min-w-0 items-center gap-3"><span class="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-orbit-400 via-plasma-500 to-nebula-500" aria-hidden="true"><svg viewBox="0 0 24 24" class="h-5 w-5 fill-none stroke-white" stroke-width="1.6"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg></span><div class="min-w-0"><h1 id="vnc-title" class="truncate text-sm font-normal text-white">Secure console</h1><div class="flex items-center gap-2 text-xs"><span id="vnc-status-dot" class="h-1.5 w-1.5 rounded-full bg-amber-300"></span><span id="vnc-status" class="text-slate-500" role="status">Opening session…</span></div></div></div>
-    <div class="flex flex-wrap items-center justify-end gap-2"><span id="vnc-countdown" class="rounded-lg border border-white/10 bg-white/[.035] px-2.5 py-2 font-mono text-xs text-slate-400" aria-label="Session time remaining">10:00</span><button type="button" class="btn-secondary px-3 py-2" data-vnc-tools>Keyboard &amp; clipboard</button><button type="button" class="btn-secondary px-3 py-2" data-vnc-fit>Fit</button><button type="button" class="btn-secondary px-3 py-2" data-vnc-fullscreen>Fullscreen</button><button type="button" class="btn-secondary px-3 py-2" data-vnc-cad>Ctrl+Alt+Del</button><button type="button" class="btn-secondary px-3 py-2" data-vnc-reconnect>Reconnect</button><button type="button" class="btn-danger px-3 py-2" data-vnc-disconnect>Disconnect</button></div>
+<main id="main-content" class="grid h-[100dvh] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden bg-[var(--surface)] text-[var(--text)]" tabindex="-1">
+  <header class="row-start-1 flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-[var(--line)] px-3 py-2 lg:flex-nowrap">
+    <div class="flex min-w-0 flex-1 items-center gap-2.5">
+      <img class="shrink-0" src="/static/images/mark.svg" alt="Vexa VM" width="30" height="30">
+      <div class="min-w-0 flex-1">
+        <h1 id="vnc-title" class="truncate text-sm font-semibold">Secure console</h1>
+        <div class="flex items-center gap-1.5 text-xs">
+          <span id="vnc-status-dot" class="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true"></span>
+          <span id="vnc-status" class="truncate text-[var(--muted)]" role="status">Opening session…</span>
+        </div>
+      </div>
+      <span id="vnc-countdown" class="font-mono text-xs tabular-nums text-[var(--muted)]" aria-label="Session time remaining">—:—</span>
+    </div>
+    <div class="flex w-full shrink-0 flex-wrap items-center gap-1.5 whitespace-nowrap py-1 lg:w-auto" role="group" aria-label="Console controls">
+      <button type="button" class="btn-secondary shrink-0 px-2 text-xs" data-vnc-tools aria-controls="vnc-tools" aria-expanded="false" disabled>
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M8 15h8"/></svg>
+        Keyboard &amp; clipboard
+      </button>
+      <button type="button" class="btn-secondary shrink-0 px-2 text-xs" data-vnc-fit aria-pressed="true" aria-label="Fit to window" title="Toggle fit or actual size" disabled>Fit</button>
+      <button type="button" class="btn-secondary shrink-0 px-2 text-xs" data-vnc-fullscreen aria-pressed="false" disabled>Fullscreen</button>
+      <button type="button" class="btn-secondary shrink-0 px-2 text-xs" data-vnc-cad disabled>Ctrl+Alt+Del</button>
+      <button type="button" class="btn-secondary shrink-0 px-2 text-xs" data-vnc-reconnect disabled>Reconnect</button>
+      <button type="button" class="btn-danger shrink-0 px-2 text-xs" data-vnc-disconnect disabled>Disconnect</button>
+    </div>
   </header>
-  <section id="vnc-tools" hidden class="max-h-[45dvh] overflow-auto border-b border-white/10 bg-slate-950 p-3 text-slate-200" aria-label="Console keyboard and clipboard">
-    <div class="grid gap-3 sm:grid-cols-2">
-      <label class="text-xs">Text to send<textarea id="vnc-clipboard-send" class="field mt-1 font-mono text-base" rows="2" maxlength="65536" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea></label>
-      <label class="text-xs">Guest clipboard<textarea id="vnc-clipboard-received" class="field mt-1 font-mono text-base" rows="2" readonly></textarea></label>
+  <section id="vnc-tools" hidden class="row-start-2 max-h-[var(--tools-height,40dvh)] min-w-0 overflow-auto overscroll-contain border-b border-[var(--line)] bg-[var(--subtle)] p-3" aria-label="Console keyboard and clipboard">
+    <div class="flex flex-wrap items-center gap-1.5">
+      <button type="button" class="btn-secondary" data-vnc-mobile-keyboard aria-controls="vnc-mobile-input" aria-expanded="false">Phone keyboard</button>
+      <button type="button" class="btn-secondary" data-vnc-drag aria-pressed="false">Touch pan</button>
+      <button type="button" class="btn-secondary" data-vnc-key="65307">Esc</button>
+      <button type="button" class="btn-secondary" data-vnc-key="65289">Tab</button>
+      <button type="button" class="btn-secondary" data-vnc-key="65293">Enter</button>
+      <button type="button" class="btn-secondary" data-vnc-key="65288">Backspace</button>
+      <button type="button" class="btn-secondary" data-vnc-key="65471">F2</button>
+      <button type="button" class="btn-secondary" data-vnc-key="65479">F10</button>
+      <button type="button" class="btn-secondary" data-vnc-key="65535">Del</button>
+      <button type="button" class="btn-secondary" data-vnc-key="65361" aria-label="Left arrow">←</button>
+      <button type="button" class="btn-secondary" data-vnc-key="65362" aria-label="Up arrow">↑</button>
+      <button type="button" class="btn-secondary" data-vnc-key="65364" aria-label="Down arrow">↓</button>
+      <button type="button" class="btn-secondary" data-vnc-key="65363" aria-label="Right arrow">→</button>
     </div>
-    <div class="mt-2 flex flex-wrap gap-2">
-      <button type="button" class="btn-secondary" data-vnc-paste>Read device clipboard</button><button type="button" class="btn-secondary" data-vnc-send-clipboard>Send clipboard</button><button type="button" class="btn-secondary" data-vnc-copy>Copy to device</button><button type="button" class="btn-secondary" data-vnc-type>Type text</button><button type="button" class="btn-secondary" data-vnc-mobile-keyboard>Phone keyboard</button><button type="button" class="btn-secondary" data-vnc-drag aria-pressed="false">Touch pan</button>
+    <textarea id="vnc-mobile-input" class="field mt-2 hidden text-base" rows="1" aria-label="Phone keyboard input" placeholder="Type directly into the guest" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+    <div class="mt-3 grid gap-3 sm:grid-cols-2">
+      <div>
+        <label class="text-xs font-medium">Text to send<textarea id="vnc-clipboard-send" class="field mt-1 font-mono text-base" rows="2" maxlength="65536" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea></label>
+        <div class="mt-1 flex flex-wrap gap-1.5">
+          <button type="button" class="btn-secondary" data-vnc-paste>Read device clipboard</button>
+          <button type="button" class="btn-secondary" data-vnc-send-clipboard>Send clipboard</button>
+          <button type="button" class="btn-secondary" data-vnc-type>Type text</button>
+        </div>
+        <p class="mt-1.5 text-xs text-[var(--muted)]"><strong>Type text</strong> sends keystrokes. Newlines press Enter and can run commands.</p>
+      </div>
+      <div>
+        <label class="text-xs font-medium">Guest clipboard<textarea id="vnc-clipboard-received" class="field mt-1 font-mono text-base" rows="2" readonly></textarea></label>
+        <button type="button" class="btn-secondary mt-1" data-vnc-copy>Copy to device</button>
+        <p class="mt-1.5 text-xs text-[var(--muted)]">Clipboard sharing requires a compatible guest desktop. Device access requires HTTPS.</p>
+      </div>
     </div>
-    <p class="mt-2 text-xs text-slate-400">Type text sends keystrokes, including Enter for newlines, and can execute commands. Guest clipboard sharing needs guest desktop support; BIOS and text consoles use typing and special keys. Clipboard permissions require HTTPS.</p>
-    <textarea id="vnc-mobile-input" hidden class="field mt-2 text-base" rows="1" aria-label="Phone keyboard input" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
-    <div class="mt-2 flex flex-wrap gap-2"><button type="button" class="btn-secondary" data-vnc-key="65307">Esc</button><button type="button" class="btn-secondary" data-vnc-key="65289">Tab</button><button type="button" class="btn-secondary" data-vnc-key="65293">Enter</button><button type="button" class="btn-secondary" data-vnc-key="65288">Backspace</button><button type="button" class="btn-secondary" data-vnc-key="65471">F2</button><button type="button" class="btn-secondary" data-vnc-key="65479">F10</button><button type="button" class="btn-secondary" data-vnc-key="65535">Del</button><button type="button" class="btn-secondary" data-vnc-key="65361">←</button><button type="button" class="btn-secondary" data-vnc-key="65362">↑</button><button type="button" class="btn-secondary" data-vnc-key="65363">→</button><button type="button" class="btn-secondary" data-vnc-key="65364">↓</button></div>
-    <p id="vnc-input-status" class="mt-2 text-xs" role="status"></p>
+    <p id="vnc-input-status" class="mt-2 text-xs empty:hidden" role="status"></p>
   </section>
-  <div class="relative min-h-0 overflow-hidden"><div id="vnc-screen" class="h-full w-full touch-none bg-black" tabindex="0" aria-label="Remote virtual machine display"></div><div id="vnc-overlay" class="absolute inset-0 grid place-items-center bg-[#01010d]/95 p-6"><div class="max-w-md text-center"><span id="vnc-overlay-icon" class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-orbit-400/10 text-orbit-300"><svg viewBox="0 0 24 24" class="h-7 w-7 animate-spin fill-none stroke-current" stroke-width="1.6"><circle cx="12" cy="12" r="8" class="opacity-25"/><path d="M20 12a8 8 0 0 0-8-8"/></svg></span><h2 id="vnc-overlay-title" class="mt-5 text-2xl font-extralight text-white">Preparing console</h2><p id="vnc-overlay-message" class="mt-2 text-sm leading-6 text-slate-400">Exchanging the one-time token and starting a short-lived, same-origin WebSocket session.</p><button type="button" id="vnc-overlay-action" class="btn-primary mt-5 hidden">Reconnect</button><p id="vnc-request-id" class="mt-4 font-mono text-xs text-slate-600"></p></div></div></div>
+  <!-- Keep the framebuffer in the flexible track even when the tools leave the grid. -->
+  <div class="relative row-start-3 min-h-0 min-w-0 overflow-hidden bg-black">
+    <div id="vnc-screen" class="h-full w-full touch-none" tabindex="0" aria-label="Remote virtual machine display"></div>
+    <div id="vnc-overlay" class="absolute inset-0 grid overflow-auto bg-[var(--page)] p-4" role="status">
+      <div class="m-auto max-w-md text-center">
+        <h2 id="vnc-overlay-title" class="text-base font-semibold">Preparing console</h2>
+        <p id="vnc-overlay-message" class="mt-1 text-sm text-[var(--muted)]">Checking the secure session…</p>
+        <button type="button" id="vnc-overlay-action" class="btn-primary mt-3 hidden">Reconnect</button>
+        <p id="vnc-request-id" class="mt-3 font-mono text-xs text-[var(--muted)] empty:hidden"></p>
+      </div>
+    </div>
+  </div>
 </main>
 {% endblock body %}

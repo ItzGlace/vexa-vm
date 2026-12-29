@@ -2511,60 +2511,35 @@
   }
 
   async function initVnc() {
+    const controls = window.VexaConsole;
+    if (!controls) {
+      setText("#vnc-status", "Unavailable");
+      setText("#vnc-overlay-title", "Console controls unavailable");
+      setText("#vnc-overlay-message", "Reload the page to retry loading the console assets.");
+      return;
+    }
     let session;
     try {
       session = await exchangePublicToken("vnc");
       if (!session?.websocket_url && !session?.ws_url) {
-        const info = await apiFirst(["/api/public/vnc-session", "/api/public/vnc", "/api/public/v1/vnc"]);
+        const info = await apiFirst(["/api/public/vnc-session", "/api/public/vnc", "/api/public/v1/vnc"], { timeoutMs: 15000 });
         session = info?.data || info;
       }
     } catch (error) {
-      vncOverlay("Console link unavailable", error.status === 410 ? "This console link expired or was revoked. Request a new link from the server status page." : error.message, false, error.requestId);
-      setText("#vnc-status", "Unavailable");
-      $("#vnc-status-dot")?.classList.replace("bg-amber-300", "bg-rose-300");
+      const reason = [401, 403, 410].includes(error.status) ? "This console link expired or was revoked. Request a new link from the server page." : error.message;
+      controls.overlay("Unavailable", "Console link unavailable", reason, false, error.requestId);
       return;
     }
-    const websocketUrl = session?.websocket_url || session?.ws_url || session?.url;
-    if (!websocketUrl) {
-      vncOverlay("Console could not start", "The node did not return a WebSocket endpoint for this session.", false, session?.request_id);
-      return;
-    }
-    setText("#vnc-title", session.vm_name ? `${session.vm_name} console` : "Secure console");
     let RFB;
-    try { const module = await import("/static/vendor/novnc/core/rfb.js"); RFB = module.default; }
-    catch { vncOverlay("Console client is missing", "The self-hosted noVNC client could not be loaded. Ask the administrator to rebuild static assets.", false); return; }
-    let rfb = null;
-    let fit = true;
-    const screen = $("#vnc-screen");
-    const connect = () => {
-      try { rfb?.disconnect(); } catch { /* already disconnected */ }
-      setText("#vnc-status", "Connecting…"); $("#vnc-status-dot")?.classList.remove("bg-rose-300", "bg-emerald-300"); $("#vnc-status-dot")?.classList.add("bg-amber-300");
-      $("#vnc-overlay")?.classList.remove("hidden");
-      rfb = new RFB(screen, websocketUrl, { credentials: { password: session.ticket || session.password || "" }, shared: false });
-      window.VexaConsole?.attach(rfb);
-      rfb.scaleViewport = true; rfb.resizeSession = true; rfb.clipViewport = false; rfb.focusOnClick = true;
-      rfb.addEventListener("connect", () => { setText("#vnc-status", "Connected"); $("#vnc-status-dot")?.classList.remove("bg-amber-300", "bg-rose-300"); $("#vnc-status-dot")?.classList.add("bg-emerald-300"); $("#vnc-overlay")?.classList.add("hidden"); screen?.focus(); });
-      rfb.addEventListener("disconnect", (event) => { setText("#vnc-status", event.detail.clean ? "Disconnected" : "Connection lost"); $("#vnc-status-dot")?.classList.remove("bg-amber-300", "bg-emerald-300"); $("#vnc-status-dot")?.classList.add("bg-rose-300"); if (!event.detail.clean) vncOverlay("Connection lost", "The console connection ended unexpectedly. You can reconnect while this 10-minute session remains valid.", true); });
-      rfb.addEventListener("securityfailure", (event) => vncOverlay("Console security error", event.detail.reason || "The console rejected this session.", false));
-      rfb.addEventListener("credentialsrequired", () => vncOverlay("Console credentials required", "This VNC backend requested a credential that the session did not provide.", false));
-    };
-    $("[data-vnc-fit]")?.addEventListener("click", () => { fit = !fit; rfb.scaleViewport = fit; setText("[data-vnc-fit]", fit ? "Fit" : "1:1"); });
-    $("[data-vnc-fullscreen]")?.addEventListener("click", async () => { try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen(); else await document.exitFullscreen(); } catch { toast("Fullscreen is not available in this browser", "error"); } });
-    $("[data-vnc-cad]")?.addEventListener("click", () => rfb?.sendCtrlAltDel());
-    $("[data-vnc-reconnect]")?.addEventListener("click", connect);
-    $("[data-vnc-disconnect]")?.addEventListener("click", () => { rfb?.disconnect(); vncOverlay("Console disconnected", "The VNC connection is closed. Reconnect before the session expires.", true); });
-    $("#vnc-overlay-action")?.addEventListener("click", connect);
-    const rawExpiry = session.expires_at || session.expiresAt; const expiry = rawExpiry ? (typeof rawExpiry === "number" ? (rawExpiry < 1e12 ? rawExpiry * 1000 : rawExpiry) : new Date(rawExpiry).getTime()) : Date.now() + 600_000;
-    const tick = () => {
-      const seconds = Math.max(0, Math.ceil((expiry - Date.now()) / 1000)); const minutes = String(Math.floor(seconds / 60)).padStart(2, "0"); const remainder = String(seconds % 60).padStart(2, "0"); setText("#vnc-countdown", `${minutes}:${remainder}`);
-      if (seconds <= 60) $("#vnc-countdown")?.classList.add("border-rose-300/30", "text-rose-200");
-      if (seconds <= 0) { window.clearInterval(timer); try { rfb?.disconnect(); } catch {} vncOverlay("Session expired", "Request a new console link from the server status page or your administrator.", false); setText("#vnc-status", "Expired"); }
-    };
-    const timer = window.setInterval(tick, 1000); tick(); connect();
-  }
-
-  function vncOverlay(title, message, canReconnect, requestId = "") {
-    const overlay = $("#vnc-overlay"); overlay?.classList.remove("hidden"); setText("#vnc-overlay-title", title); setText("#vnc-overlay-message", message); setText("#vnc-request-id", requestId ? `Request ${requestId}` : ""); $("#vnc-overlay-action")?.classList.toggle("hidden", !canReconnect); const icon = $("#vnc-overlay-icon"); if (icon) icon.innerHTML = canReconnect ? "↻" : "!";
+    try { RFB = (await import("/static/vendor/novnc/core/rfb.js")).default; }
+    catch {
+      controls.overlay("Unavailable", "Console client is missing", "The self-hosted noVNC client could not be loaded. Ask the administrator to rebuild static assets.");
+      return;
+    }
+    try { controls.start(session, RFB); }
+    catch {
+      controls.overlay("Unavailable", "Console could not start", "Check the session expiry and same-origin WebSocket endpoint.", false, session?.request_id);
+    }
   }
 
   function initError() {

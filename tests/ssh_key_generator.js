@@ -7,6 +7,12 @@ const { generate } = require('../static/js/ssh-keys.js');
 (async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vexa-key-test-'));
   try {
+    // Node's POSIX mode bits do not restrict inherited ACLs on Windows.
+    // Restrict only this disposable directory before writing any key material.
+    if (process.platform === "win32") {
+      const sid = execFileSync("whoami", ["/user", "/fo", "csv", "/nh"], {encoding:"utf8"}).match(/S-1-[0-9-]+/)[0];
+      execFileSync("icacls", [directory, "/inheritance:r", "/grant:r", "*" + sid + ":(OI)(CI)F"], {stdio:"pipe"});
+    }
     const first = await generate(); const second = await generate();
     assert.notEqual(first.publicKey, second.publicKey);
     const file = path.join(directory, 'id_ed25519'); fs.writeFileSync(file, first.privateKey, { mode: 0o600 });
