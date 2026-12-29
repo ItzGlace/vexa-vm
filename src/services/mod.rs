@@ -1,5 +1,10 @@
 pub mod activity;
+pub mod alerts;
+pub mod backups;
 pub mod background;
+pub mod catalog;
+pub mod installations;
+pub mod provisioning;
 pub mod firewall;
 pub mod guest_tools;
 pub mod iso_download;

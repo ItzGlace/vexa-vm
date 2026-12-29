@@ -13,9 +13,8 @@ use crate::{
     state::AppState,
 };
 
-/// Safe quota assigned to legacy/unconfigured VMs unless the node's main
-/// administrator has explicitly enabled unlimited traffic.
-pub const DEFAULT_ENFORCED_TRAFFIC_QUOTA_BYTES: u64 = 1_099_511_627_776;
+/// Seed for fresh installations only. A VM's stored allowance is authoritative.
+pub const NEW_NODE_TRAFFIC_QUOTA_BYTES: u64 = 1_099_511_627_776;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct TrafficQuotaStatus {
@@ -38,14 +37,24 @@ pub fn unlimited_allowed(state: &AppState) -> AppResult<bool> {
         .unwrap_or(false))
 }
 
-pub fn enforced_default_limit(state: &AppState) -> AppResult<u64> {
-    Ok(state
-        .setting_u64("network", "default_traffic_quota_bytes")?
-        .filter(|limit| *limit > 0)
-        .unwrap_or(DEFAULT_ENFORCED_TRAFFIC_QUOTA_BYTES))
+pub fn create_limit(state: &AppState, requested: Option<u64>) -> AppResult<Option<u64>> {
+    let limit = match requested {
+        Some(bytes) => Some(bytes),
+        None => state.setting_u64("network", "default_traffic_quota_bytes")?,
+    };
+    if requested.is_none() && limit.unwrap_or(0) == 0 && !unlimited_allowed(state)? {
+        return Err(AppError::Validation(
+            "Set a positive traffic allowance for this VM or configure a positive node default.".into(),
+        ));
+    }
+    validate_limit(state, limit)?;
+    Ok(limit)
 }
 
 pub fn validate_limit(state: &AppState, limit: Option<u64>) -> AppResult<()> {
+    if limit.is_some_and(|value| value > i64::MAX as u64) {
+        return Err(AppError::Validation("traffic_limit_bytes exceeds the storage limit".into()));
+    }
     if limit.filter(|value| *value > 0).is_none() && !unlimited_allowed(state)? {
         return Err(AppError::Forbidden);
     }
@@ -81,19 +90,12 @@ pub(crate) async fn reconcile_vm_locked(
     vm_id: &str,
     force: bool,
 ) -> AppResult<TrafficQuotaStatus> {
-    let mut vm = state
+    // Reconciliation runs at startup, on power changes and after sampling.
+    // None of those events authorizes a change to an existing contract.
+    let vm = state
         .db
         .get_vm(vm_id)?
         .ok_or_else(|| AppError::NotFound("VM".into()))?;
-    if vm.traffic_limit_bytes.filter(|limit| *limit > 0).is_none() && !unlimited_allowed(state)? {
-        vm = state.db.patch_vm(
-            &vm.id,
-            &crate::models::VmPatch {
-                traffic_limit_bytes: Some(Some(enforced_default_limit(state)?)),
-                ..crate::models::VmPatch::default()
-            },
-        )?;
-    }
     let existing = state.db.vm_traffic_enforcement(&vm.id)?;
     let currently_blocked = existing.as_ref().is_some_and(|record| record.blocked);
     let should_block = is_exceeded(vm.traffic_limit_bytes, vm.traffic_used_bytes);

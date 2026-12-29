@@ -276,7 +276,7 @@ fn seed_default_settings(db: &Database, config: &Config, host: &HostInfo) -> App
             json!({
                 "default_bridge": config.network_bridge.clone(),
                 "default_port_limit_mbps": 10_000,
-                "default_traffic_quota_bytes": crate::services::traffic::DEFAULT_ENFORCED_TRAFFIC_QUOTA_BYTES,
+                "default_traffic_quota_bytes": crate::services::traffic::NEW_NODE_TRAFFIC_QUOTA_BYTES,
                 "allow_unlimited_traffic": false,
                 "dns_servers": default_dns_servers,
             }),
@@ -299,6 +299,11 @@ fn seed_default_settings(db: &Database, config: &Config, host: &HostInfo) -> App
             Some(record) => {
                 let mut merged = default_value;
                 if let (Some(defaults), Some(existing)) = (merged.as_object_mut(), record.value.as_object()) {
+                    // Older network objects may omit the default entirely. Do
+                    // not turn that into a new finite allowance on upgrade.
+                    if key == "network" {
+                        defaults.remove("default_traffic_quota_bytes");
+                    }
                     defaults.extend(existing.clone());
                 }
                 if merged != record.value {

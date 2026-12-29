@@ -39,6 +39,9 @@ struct PreviousVmSample {
 }
 
 pub fn spawn(state: Arc<AppState>) {
+    tokio::spawn(crate::services::alerts::worker(state.clone()));
+    tokio::spawn(crate::services::backups::worker(state.clone()));
+    tokio::spawn(crate::services::installations::worker(state.clone()));
     tokio::spawn(routed_network_loop(state.clone()));
     tokio::spawn(inventory_loop(state.clone()));
     tokio::spawn(metrics_loop(state.clone()));
@@ -761,6 +764,9 @@ async fn execute_claimed_job(state: &AppState, job: Job) {
                 // domain pointing at a missing CD-ROM, so only clean up a
                 // seed from a failed first-time creation here.
                 if job.kind == "vm.create" {
+                    if let Err(error) = super::provisioning::finish_create(&state.db, vm_id, "create_failed") {
+                        warn!(%vm_id, %error, "could not clear encrypted first-boot plan");
+                    }
                     let _ =
                         tokio::fs::remove_file(state.config.cloud_init_storage.join(format!("{vm_id}.iso")))
                             .await;
@@ -852,8 +858,9 @@ async fn execute_job(state: &AppState, job: &Job) -> AppResult<Value> {
                 );
             } else if should_build_cloud_init(state, &request.image).await? {
                 request.cloud_init_iso =
-                    Some(build_cloud_init_seed(state, required_vm(state, job)?, None, None).await?);
+                    Some(build_cloud_init_seed(state, required_vm(state, job)?, None, None, true).await?);
             }
+            let has_seed = request.cloud_init_iso.is_some();
             let mut info = state.hypervisor.create_vm(request).await?;
             for attempt in 0..20 {
                 info = state.hypervisor.get_vm(&info.name).await?;
@@ -880,6 +887,7 @@ async fn execute_job(state: &AppState, job: &Job) -> AppResult<Value> {
             } else {
                 None
             };
+            super::provisioning::finish_create(&state.db, &vm.id, if has_seed { "seeded" } else { "simulated" })?;
             Ok(json!({ "vm": info, "guest_tools_bootstrap": guest_tools_bootstrap }))
         }
         "vm.delete" => {
@@ -1000,6 +1008,10 @@ async fn execute_job(state: &AppState, job: &Job) -> AppResult<Value> {
         "vm.resize" => {
             let vm = required_vm(state, job)?;
             let request: ResizeVmRequest = payload_field(&job.payload, "request")?;
+            // Recheck under the same lock as creation so queued growth cannot
+            // consume a concurrent reservation. No lock is held by the HTTP caller.
+            let _reservation = state.vm_create_reservation_lock.lock().await;
+            crate::routes::api::validate_resize_capacity(state, &vm, &request).await?;
             let network_limit_mbps = request.network_limit_mbps;
             let info = state.hypervisor.resize(&vm.name, request).await?;
             if let Some(limit) = network_limit_mbps {
@@ -1134,6 +1146,7 @@ async fn execute_job(state: &AppState, job: &Job) -> AppResult<Value> {
                         provisioning_vm.clone(),
                         staged_password,
                         guest_tools_generation.as_deref(),
+                        false,
                     )
                     .await?,
                 );
@@ -1156,6 +1169,8 @@ async fn execute_job(state: &AppState, job: &Job) -> AppResult<Value> {
             // from the job but this committed VM credential intentionally
             // remains authoritative.
             state.db.commit_reinstall_password_after_hypervisor(&job.id)?;
+            // A replacement OS can never opt back into a previous first-boot script.
+            super::provisioning::retire(&state.db, &vm.id)?;
             if replacement_iso_id.is_some()
                 || replacement_os_family.is_some()
                 || replacement_root_username.is_some()
@@ -1358,6 +1373,7 @@ async fn build_cloud_init_seed(
     vm: crate::models::Vm,
     staged_password_envelope: Option<&str>,
     guest_tools_generation: Option<&str>,
+    creating: bool,
 ) -> AppResult<PathBuf> {
     // Share the per-VM Guest Tools lock with authenticated bootstrap. This
     // closes the race where an old bootstrap could otherwise eject/unlink a
@@ -1380,6 +1396,7 @@ async fn build_cloud_init_seed(
             .ok_or_else(|| AppError::Conflict("VM has no encrypted guest password".into()))?,
     };
     let guest_tools = load_guest_tools_seed(state, &vm.id).await?;
+    let plan = if creating { super::provisioning::staged(state, &vm.id)? } else { None };
     let windows_guest = is_windows_os_family(&vm.os_family)
         || guest_tools.as_ref().is_some_and(|tools| {
             tools.platform == GuestToolsPlatform::Windows
@@ -1394,8 +1411,11 @@ async fn build_cloud_init_seed(
                 "Windows Guest Tools requires the Cloudbase-Init NoCloud provisioner".into(),
             ));
         }
-        return build_cloudbase_seed(state, vm, &password, guest_tools, guest_tools_generation).await;
+        return build_cloudbase_seed(state, vm, &password, guest_tools, guest_tools_generation, plan.as_ref()).await;
     }
+    let provision = super::provisioning::LinuxSeed::new(
+        plan.as_ref(), creating && super::installations::needs_agent(&state.db, &vm.id)?,
+    )?;
     let password_hash = cloud_init_password_hash(&password).await?;
     let addresses = state.db.vm_ip_addresses(&vm.id)?;
     let dns = state.db.dns_servers(None, Some(&vm.id))?;
@@ -1403,9 +1423,8 @@ async fn build_cloud_init_seed(
     let default_timezone = state
         .setting("general", "timezone")?
         .and_then(|value| value.as_str().map(str::to_owned));
-    let timezone = vm
-        .timezone
-        .clone()
+    let timezone = plan.as_ref().and_then(|p| p.timezone())
+        .or_else(|| vm.timezone.clone())
         .or(default_timezone)
         .unwrap_or_else(|| "UTC".into());
     validate_timezone_name(&timezone)?;
@@ -1413,7 +1432,7 @@ async fn build_cloud_init_seed(
         .setting("general", "locale")?
         .and_then(|value| value.as_str().map(str::to_owned))
         .unwrap_or_else(|| "en-US".into());
-    let locale = normalize_guest_locale(&locale)?;
+    let locale = normalize_guest_locale(&plan.as_ref().and_then(|p| p.locale()).unwrap_or(locale))?;
     let ntp_servers = state.setting_strings("general", "ntp_servers")?;
     for server in &ntp_servers {
         validate_ntp_server(server)?;
@@ -1455,6 +1474,7 @@ async fn build_cloud_init_seed(
             user_data.push_str(&format!("      - {}\n", quoted(key)?));
         }
     }
+    provision.after_admin(&mut user_data)?;
     user_data.push_str("chpasswd:\n  expire: false\n");
     if !ntp_servers.is_empty() {
         user_data.push_str("ntp:\n  enabled: true\n  servers:\n");
@@ -1541,6 +1561,7 @@ async fn build_cloud_init_seed(
             include_bytes!("../../guest-tools/packaging/linux/vexa-guest-tools.service"),
         );
     }
+    provision.files(&mut user_data);
     user_data.push_str("runcmd:\n");
     // Bring up the authenticated control channel first. Network-manager and
     // distribution-specific ssh units can legitimately block or be absent;
@@ -1558,6 +1579,7 @@ async fn build_cloud_init_seed(
     user_data.push_str(
         "  - [sh, -c, 'systemctl enable ssh.service 2>/dev/null || systemctl enable sshd.service 2>/dev/null || true; systemctl start --no-block --job-mode=ignore-dependencies ssh.service 2>/dev/null || systemctl start --no-block --job-mode=ignore-dependencies sshd.service 2>/dev/null || true']\n",
     );
+    provision.commands(&mut user_data);
     let metadata = format!(
         "instance-id: {}\nlocal-hostname: {}\n",
         quoted(&vm.id)?,
@@ -1636,6 +1658,7 @@ async fn build_windows_unattend_seed(
 ) -> AppResult<PathBuf> {
     let crate::hypervisor::VmImage::UnattendedWindowsIso {
         driver_iso,
+        driver_sha256,
         image_index,
         driver_version,
         ..
@@ -1645,6 +1668,18 @@ async fn build_windows_unattend_seed(
             "Windows unattended seed requires an unattended Windows image".into(),
         ));
     };
+    // Validate before the first host-side archive read, including for older
+    // queued jobs. New templates additionally pin the selected driver bytes.
+    crate::routes::api::validate_local_image_path(state, driver_iso.to_str().unwrap_or_default())?;
+    if let Some(expected) = driver_sha256 {
+        let path = driver_iso.to_owned();
+        let (_, actual) = tokio::task::spawn_blocking(move || crate::routes::api::verify_local_image(&path))
+            .await
+            .map_err(|_| AppError::Internal("driver verification task failed".into()))??;
+        if !actual.eq_ignore_ascii_case(expected) {
+            return Err(AppError::Conflict("VirtIO driver ISO checksum changed".into()));
+        }
+    }
     let seed_lock = {
         let mut locks = state.guest_tools_locks.lock().await;
         locks
@@ -2160,6 +2195,7 @@ async fn build_cloudbase_seed(
     password: &str,
     tools: Option<GuestToolsSeed>,
     guest_tools_generation: Option<&str>,
+    plan: Option<&super::provisioning::Seed>,
 ) -> AppResult<PathBuf> {
     let addresses = state.db.vm_ip_addresses(&vm.id)?;
     let dns = state.db.dns_servers(None, Some(&vm.id))?;
@@ -2246,6 +2282,9 @@ if ($LASTEXITCODE -ne 0) {{ throw 'Failed to protect the Vexa-managed SSH key fi
 "#,
     );
 
+    if let Some(plan) = plan {
+        plan.windows(&mut user_data)?;
+    }
     let quoted = |value: &str| {
         serde_json::to_string(value)
             .map_err(|error| AppError::Internal(format!("could not encode Cloudbase-Init value: {error}")))

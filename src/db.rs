@@ -32,7 +32,7 @@ use crate::{
     },
 };
 
-const SCHEMA_VERSION: i64 = 11;
+const SCHEMA_VERSION: i64 = 12;
 const INITIAL_MIGRATION: &str = include_str!("../migrations/0001_init.sql");
 const API_KEY_ALLOWLIST_MIGRATION: &str = include_str!("../migrations/0002_api_key_ip_allowlist.sql");
 const TRAFFIC_ENFORCEMENT_MIGRATION: &str = include_str!("../migrations/0003_vm_traffic_enforcement.sql");
@@ -129,6 +129,18 @@ impl Database {
         }
         if version < 11 {
             connection.execute_batch(ADMIN_PERMISSION_OVERRIDES_MIGRATION)?;
+            version = 11;
+        }
+        if version < 12 {
+            let transaction = connection.unchecked_transaction()?;
+            transaction.execute_batch(include_str!("../migrations/operations.sql"))?;
+            transaction.execute_batch(include_str!("../migrations/interfaces.sql"))?;
+            transaction.execute_batch(include_str!("../migrations/provisioning.sql"))?;
+            transaction.execute_batch(include_str!("../migrations/applications.sql"))?;
+            transaction.execute_batch(include_str!("../migrations/backups.sql"))?;
+            transaction.execute_batch(include_str!("../migrations/alerts.sql"))?;
+            transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+            transaction.commit()?;
         }
         connection.pragma_update(None, "foreign_keys", "ON")?;
 
@@ -2064,6 +2076,38 @@ impl Database {
         })
     }
 
+    /// Compare and update inside one transaction so a concurrent allocation
+    /// cannot turn a reservation action into a disconnect.
+    pub fn change_ip_reservation(
+        &self,
+        address: &str,
+        expected: IpStatus,
+        status: IpStatus,
+    ) -> AppResult<IpAddressRecord> {
+        if !matches!(
+            (expected, status),
+            (IpStatus::Free, IpStatus::Reserved) | (IpStatus::Reserved, IpStatus::Free)
+        ) {
+            return Err(AppError::Validation(
+                "a reservation can only change free to reserved or reserved to free".into(),
+            ));
+        }
+        let address = canonical_ip(address)?;
+        self.with_transaction(TransactionBehavior::Immediate, |transaction| {
+            let changed = transaction.execute(
+                "UPDATE ip_addresses SET status = ?2, updated_at = ?3
+                 WHERE address = ?1 AND status = ?4 AND assigned_vm_id IS NULL",
+                params![address, status.as_str(), unix_now(), expected.as_str()],
+            )?;
+            if changed == 0 {
+                return Err(AppError::Conflict(format!(
+                    "IP address {address} changed. Refresh the inventory before retrying."
+                )));
+            }
+            query_ip_address(transaction, &address)?.ok_or_else(|| AppError::NotFound("IP address".into()))
+        })
+    }
+
     pub fn set_ip_status(&self, address: &str, status: IpStatus) -> AppResult<IpAddressRecord> {
         if status == IpStatus::Used {
             return Err(AppError::Validation(
@@ -3613,6 +3657,7 @@ impl Database {
                     return Ok(existing);
                 }
             }
+            require_job_admission(transaction, request)?;
             let id = Uuid::new_v4().to_string();
             transaction.execute(
                 "INSERT INTO jobs(
@@ -3827,6 +3872,7 @@ impl Database {
                     return Ok(existing);
                 }
             }
+            require_job_admission(transaction, request)?;
             let active: Option<String> = transaction
                 .query_row(
                     "SELECT id FROM jobs
@@ -4614,6 +4660,33 @@ fn cleanup_unarmed_reinstall_guest_tools(
         )?;
     }
     Ok(())
+}
+
+pub(crate) fn require_node_open(connection: &Connection) -> AppResult<()> {
+    let maintenance: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM node_maintenance WHERE enabled = 1)",
+        [],
+        |row| row.get(0),
+    )?;
+    if maintenance {
+        return Err(AppError::Conflict(
+            "Node maintenance is active. Creation, reinstall, start, resume and reboot are paused.".into(),
+        ));
+    }
+    Ok(())
+}
+
+// Re-check inside the job transaction. Maintenance can start while a request is
+// validating its inputs. Existing idempotent jobs may still be replayed.
+fn require_job_admission(connection: &Connection, job: &NewJob) -> AppResult<()> {
+    match job.kind.as_str() {
+        "vm.create" | "vm.reinstall" => require_node_open(connection),
+        "vm.power" => match job.payload.get("action").and_then(Value::as_str) {
+            Some("shutdown" | "force-off" | "suspend") => Ok(()),
+            _ => require_node_open(connection),
+        },
+        _ => Ok(()),
+    }
 }
 
 fn query_vm(connection: &Connection, id_or_name: &str) -> AppResult<Option<Vm>> {
@@ -5728,7 +5801,7 @@ mod tests {
     #[test]
     fn migration_and_vm_crud_work() {
         let database = Database::open_in_memory().unwrap();
-        assert_eq!(database.schema_version().unwrap(), 11);
+        assert_eq!(database.schema_version().unwrap(), SCHEMA_VERSION);
         let vm = database.create_vm(&test_vm()).unwrap();
         assert_eq!(database.get_vm("vm-one").unwrap().unwrap().id, vm.id);
         database
@@ -6852,7 +6925,7 @@ mod tests {
             .execute_batch(FIREWALL_RULE_OWNERSHIP_MIGRATION)
             .unwrap();
         let database = Database::from_connection(connection).unwrap();
-        assert_eq!(database.schema_version().unwrap(), 11);
+        assert_eq!(database.schema_version().unwrap(), SCHEMA_VERSION);
         let columns: Vec<String> = database
             .with_connection(|connection| {
                 let mut statement = connection.prepare("PRAGMA table_info(vm_guest_tools)")?;
@@ -7754,6 +7827,40 @@ mod tests {
         assert!(patched.enabled);
         assert_eq!(patched.owner_type, "customer_token");
         assert_eq!(patched.owner_id.as_deref(), Some("status-token-id"));
+    }
+
+    #[test]
+    fn conditional_reservations_preserve_concurrent_allocations() {
+        use IpStatus::{Free, Main, Reserved, Used};
+        let database = Database::open_in_memory().unwrap();
+        let vm = database.create_vm(&test_vm()).unwrap();
+        let address = "2001:db8::25";
+        database
+            .upsert_ip_address(&NewIpAddress {
+                pool_id: None,
+                address: address.into(),
+                prefix_length: 64,
+                scope: IpScope::Public,
+                status: Free,
+                gateway: None,
+                reverse_dns: None,
+                metadata: json!({}),
+            })
+            .unwrap();
+        let change = |expected, status| database.change_ip_reservation(address, expected, status);
+        assert_eq!(change(Free, Reserved).unwrap().status, Reserved);
+        assert!(matches!(change(Free, Reserved), Err(AppError::Conflict(_))));
+        assert_eq!(change(Reserved, Free).unwrap().status, Free);
+        database.assign_ip(address, &vm.id, true).unwrap();
+        assert!(matches!(change(Reserved, Free), Err(AppError::Conflict(_))));
+        assert!(matches!(change(Free, Reserved), Err(AppError::Conflict(_))));
+        for from in [Used, Main] {
+            assert!(matches!(change(from, Free), Err(AppError::Validation(_))));
+        }
+        let assigned = database.get_ip_address(address).unwrap().unwrap();
+        assert_eq!(assigned.assigned_vm_id.as_deref(), Some(vm.id.as_str()));
+        assert_eq!(assigned.status, Used);
+        assert!(assigned.primary_for_vm);
     }
 
     #[test]

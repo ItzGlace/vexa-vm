@@ -376,6 +376,7 @@ pub async fn public_isos(
         .db
         .list_isos(false)?
         .iter()
+        .filter(|image| !image.os_family.eq_ignore_ascii_case("virtio-win"))
         .map(|image| public_iso_value(&state.config, image))
         .collect::<Vec<_>>();
     Ok(Json(json!({ "items": items })).into_response())
@@ -408,6 +409,7 @@ pub async fn public_power_action(
     let vm = required_vm(&state, &token.vm_id)?;
     require_customer_mutation_available(&vm)?;
     let action = parse_public_power(&action)?;
+    super::operations::require_power(&state.db, action)?;
     let job = state.db.enqueue_job(&NewJob {
         kind: "vm.power".into(),
         vm_id: Some(vm.id.clone()),
@@ -606,6 +608,7 @@ pub async fn public_reinstall(
     require_scope(&token, "reinstall:write")?;
     let vm = required_vm(&state, &token.vm_id)?;
     require_customer_mutation_available(&vm)?;
+    super::operations::require_open(&state.db)?;
     let image_id = input
         .image_id
         .as_deref()

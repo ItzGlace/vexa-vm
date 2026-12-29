@@ -41,6 +41,10 @@ pub async fn isos(State(state): State<Arc<AppState>>) -> AppResult<Response> {
     render(&state, "isos.html", Context::new(), false)
 }
 
+pub async fn applications(State(state): State<Arc<AppState>>) -> AppResult<Response> {
+    render(&state, "applications.html", Context::new(), true)
+}
+
 pub async fn settings(State(state): State<Arc<AppState>>) -> AppResult<Response> {
     render(&state, "settings.html", Context::new(), false)
 }

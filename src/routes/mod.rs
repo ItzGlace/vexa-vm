@@ -1,4 +1,9 @@
 pub mod api;
+pub mod applications;
+pub mod interfaces;
+pub mod media;
+pub mod operations;
+use crate::services::{alerts, backups, provisioning};
 pub mod auth;
 pub mod pages;
 pub mod mcp;
@@ -35,6 +40,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/vms/:id", get(pages::vm_detail))
         .route("/network", get(pages::network))
         .route("/isos", get(pages::isos))
+        .route("/applications", get(pages::applications))
         .route("/settings", get(pages::settings))
         .route("/logs", get(pages::logs))
         .route("/docs", get(pages::docs))
@@ -44,6 +50,23 @@ pub fn router(state: Arc<AppState>) -> Router {
         ));
 
     let protected_api = Router::new()
+        .route("/alerts", get(alerts::list).put(alerts::configure))
+        .route("/vms/:id/backups", get(backups::list).put(backups::schedule).post(backups::create))
+        .route("/vms/:id/backups/:backup/verify", post(backups::verify))
+        .route("/hardware/capabilities", get(api::hardware_capabilities))
+        .route("/network/interface-options", get(interfaces::options))
+        .route("/vms/:id/interfaces", get(interfaces::list))
+        .route("/vms/:id/media", get(media::list).put(media::change))
+        .route("/host/maintenance", get(operations::get_maintenance).put(operations::set_maintenance))
+        .route("/vms/:id/annotations", get(operations::get_annotations).put(operations::set_annotations))
+        .route("/vm-tags", get(operations::list_tags))
+        .route("/applications", get(applications::catalog))
+        .route("/vms/:id/applications", get(applications::list).post(applications::install))
+        .route("/provisioning/templates", get(provisioning::templates).post(provisioning::save_template))
+        .route("/provisioning/templates/:id", get(provisioning::load_template).delete(provisioning::delete_template))
+        .route("/vms/:id/provisioning", get(provisioning::status))
+        .route("/vms/:id/provisioning/probe", post(provisioning::probe))
+        .route("/vms/:id/provisioning/retry", post(provisioning::retry))
         .route("/mcp/setup", get(mcp::setup))
         .route("/mcp/client", get(mcp::client))
         .route("/mcp/documentation", get(mcp::documentation))

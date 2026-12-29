@@ -6,7 +6,13 @@
 //! path. Tenant firewall/DDoS and full BCP38 remain opt-in; managed IP ownership
 //! is a separate default-on host invariant.
 
-use std::{net::IpAddr, path::Path, process::Stdio, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    net::IpAddr,
+    path::Path,
+    process::Stdio,
+    time::Duration,
+};
 
 use ipnet::IpNet;
 use serde::Serialize;
@@ -14,7 +20,10 @@ use tokio::{io::AsyncWriteExt, process::Command};
 
 use crate::{
     error::{AppError, AppResult},
-    hypervisor::{HypervisorError, PowerAction},
+    hypervisor::{
+        nics::{private_bindings, PrivateBinding},
+        HypervisorError, PowerAction,
+    },
     models::{
         AddressFamily, FirewallDirection, FirewallProtocol, PortRange, Vm, VmFirewallRule,
         VmNetworkSecurity, VmState,
@@ -42,6 +51,7 @@ struct DesiredVmPolicy {
     rules: Vec<VmFirewallRule>,
     ipv4: Vec<String>,
     ipv6: Vec<String>,
+    private: Vec<PrivateBinding>,
 }
 
 /// Reconcile every policy in one checked nftables transaction. The database
@@ -82,7 +92,11 @@ pub async fn reconcile(state: &AppState) -> AppResult<FirewallApplySummary> {
         host_policy.ip_ownership_guard_enabled && !managed_subnets.is_empty();
     let mut desired = Vec::new();
     for vm in state.db.list_vms()? {
+        let private = private_bindings(&state.db, &vm.id)?;
         let Some(profile) = state.db.vm_network_security(&vm.id)? else {
+            if !private.is_empty() {
+                return Err(AppError::Conflict("private NIC requires a VM network policy".into()));
+            }
             continue;
         };
         let rules = state.db.list_vm_firewall_rules(&vm.id)?;
@@ -103,6 +117,7 @@ pub async fn reconcile(state: &AppState) -> AppResult<FirewallApplySummary> {
             rules,
             ipv4,
             ipv6,
+            private,
         });
     }
     desired.sort_by(|left, right| left.vm.id.cmp(&right.vm.id));
@@ -114,14 +129,12 @@ pub async fn reconcile(state: &AppState) -> AppResult<FirewallApplySummary> {
                 && (item.profile.firewall_enabled || item.profile.ddos_enabled)
         })
         .count();
-    let guarded_count = if ownership_guard_active {
-        desired
-            .iter()
-            .filter(|item| item.vm.libvirt_uuid.is_some())
-            .count()
-    } else {
-        0
-    };
+    let guarded_count = desired
+        .iter()
+        .filter(|item| {
+            item.vm.libvirt_uuid.is_some() && (ownership_guard_active || !item.private.is_empty())
+        })
+        .count();
     let may_have_owned_table = host_policy.last_applied_at.is_some()
         || desired
             .iter()
@@ -197,6 +210,7 @@ pub fn vm_policy_enabled(state: &AppState, vm_id: &str) -> AppResult<bool> {
         host.ip_ownership_guard_enabled && !state.db.list_ip_pools()?.is_empty();
     Ok(ownership_guard_active
         || host.bcp38_enabled
+        || !private_bindings(&state.db, vm_id)?.is_empty()
         || profile
             .as_ref()
             .is_some_and(|profile| profile.firewall_enabled || profile.ddos_enabled))
@@ -346,12 +360,14 @@ fn render_ruleset(
             item.vm.libvirt_uuid.is_some()
                 && (item.vm.tap_name.is_some()
                     || item.vm.state != crate::models::VmState::Stopped
+                    || !item.private.is_empty()
                     || item.profile.firewall_enabled
                     || item.profile.ddos_enabled)
                 && (item.profile.firewall_enabled
                     || item.profile.ddos_enabled
                     || ownership_guard_active
                     || bcp38_enabled
+                    || !item.private.is_empty()
                     || item.vm.traffic_limit_bytes.is_some_and(|limit| limit > 0))
         })
         .collect::<Vec<_>>();
@@ -380,6 +396,7 @@ fn render_ruleset(
             ));
         }
     }
+    render_private_ports(&mut script, &active, desired)?;
     script.push_str("  chain forward { type filter hook forward priority -10; policy accept;\n");
     for (index, item) in active.iter().enumerate() {
         let interface = validated_interface_name(item.vm.tap_name.as_deref())?;
@@ -400,6 +417,9 @@ fn render_ruleset(
     // same stable host-owned TAP to cover both layouts without touching inet
     // host input/output policy.
     script.push_str("  chain input { type filter hook input priority -10; policy accept;\n");
+    for binding in active.iter().flat_map(|item| &item.private) {
+        script.push_str(&format!("    iifname \"{}\" counter drop\n", binding.target));
+    }
     for (index, item) in active.iter().enumerate() {
         let interface = validated_interface_name(item.vm.tap_name.as_deref())?;
         script.push_str(&format!(
@@ -408,6 +428,9 @@ fn render_ruleset(
     }
     script.push_str("  }\n");
     script.push_str("  chain output { type filter hook output priority -10; policy accept;\n");
+    for binding in active.iter().flat_map(|item| &item.private) {
+        script.push_str(&format!("    oifname \"{}\" counter drop\n", binding.target));
+    }
     for (index, item) in active.iter().enumerate() {
         let interface = validated_interface_name(item.vm.tap_name.as_deref())?;
         script.push_str(&format!(
@@ -428,15 +451,17 @@ fn render_ruleset(
         } else if item.vm.traffic_limit_bytes.is_some_and(|limit| limit > 0) {
             script.push_str(&format!("    quota name \"vm{index}_traffic\" counter drop\n"));
         }
+        let mut ingress_guard = String::new();
         if ownership_guard_active {
             render_ip_ownership_guard(
-                &mut script,
+                &mut ingress_guard,
                 FirewallDirection::Ingress,
                 managed_subnets,
                 &item.ipv4,
                 &item.ipv6,
             )?;
         }
+        render_primary_guard(&mut script, item, "oifname", &ingress_guard)?;
         render_ddos_rules(&mut script, &compiled);
         if compiled.firewall_enabled {
             script.push_str("    ct state established,related counter accept\n");
@@ -462,9 +487,10 @@ fn render_ruleset(
         } else if item.vm.traffic_limit_bytes.is_some_and(|limit| limit > 0) {
             script.push_str(&format!("    quota name \"vm{index}_traffic\" counter drop\n"));
         }
+        let mut egress_guard = String::new();
         if ownership_guard_active {
             render_ip_ownership_guard(
-                &mut script,
+                &mut egress_guard,
                 FirewallDirection::Egress,
                 managed_subnets,
                 &item.ipv4,
@@ -473,12 +499,13 @@ fn render_ruleset(
         }
         if bcp38_enabled {
             render_bcp38(
-                &mut script,
+                &mut egress_guard,
                 item.vm.mac_address.as_deref(),
                 &item.ipv4,
                 &item.ipv6,
             )?;
         }
+        render_primary_guard(&mut script, item, "iifname", &egress_guard)?;
         if compiled.firewall_enabled {
             script.push_str("    ct state established,related counter accept\n");
         }
@@ -499,6 +526,98 @@ fn render_ruleset(
     }
     script.push_str("}\n");
     Ok(script)
+}
+
+/// Primary IP ownership and BCP38 describe only the public TAP. Private
+/// ports have stricter, per-port bindings. Both reuse the VM policy chains.
+fn render_primary_guard(
+    script: &mut String,
+    item: &DesiredVmPolicy,
+    selector: &str,
+    rules: &str,
+) -> AppResult<()> {
+    if item.private.is_empty() {
+        script.push_str(rules);
+    } else {
+        let tap = validated_interface_name(item.vm.tap_name.as_deref())?;
+        for rule in rules.lines() {
+            script.push_str(&format!("    {selector} \"{tap}\" {}\n", rule.trim_start()));
+        }
+    }
+    Ok(())
+}
+
+/// An IPv4-only private network may forward between its own reserved TAPs
+/// only. Pin the source before MAC learning, then validate the destination
+/// after the bridge has selected the output port. No network name or
+/// user-supplied free text is ever interpolated into an nft command.
+fn render_private_ports(
+    script: &mut String,
+    active: &[&DesiredVmPolicy],
+    desired: &[DesiredVmPolicy],
+) -> AppResult<()> {
+    if active.iter().all(|item| item.private.is_empty()) {
+        return Ok(());
+    }
+    let mut taps: BTreeSet<&str> = desired.iter().filter_map(|item| item.vm.tap_name.as_deref()).collect();
+    let mut groups: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    let mut addresses = BTreeSet::new();
+    let mut source = String::new();
+    let mut destination = String::new();
+    let mut egress = String::new();
+    let mut ingress = String::new();
+    for (index, item) in active.iter().enumerate() {
+        for (port, nic) in item.private.iter().enumerate() {
+            let tap = validated_interface_name(Some(&nic.target))?;
+            crate::hypervisor::validate_mac_address(&nic.mac)?;
+            let mac = nic.mac.to_ascii_lowercase();
+            let ip = nic.address;
+            if nic.network.is_empty() || !ip.is_private() || !taps.insert(tap)
+                || !addresses.insert((&nic.network, ip))
+            {
+                return Err(AppError::Conflict("invalid or conflicting private NIC binding".into()));
+            }
+            groups.entry(&nic.network).or_default().push(format!("\"{tap}\""));
+            let id = format!("vm{index}_p{port}");
+            // Positive matches followed by an unconditional drop also reject
+            // truncated, VLAN-encapsulated and non-IPv4/non-ARP packets.
+            script.push_str(&format!(
+                "  chain {id}_src {{
+    ether saddr {mac} ether type ip ip saddr {ip} return
+    ether saddr {mac} ether type arp arp htype 1 arp ptype 0x0800 arp hlen 6 arp plen 4 arp operation {{ request, reply }} arp saddr ether {mac} arp saddr ip {ip} return
+    counter drop
+  }}
+  chain {id}_dst {{
+    ether daddr {mac} ether type ip ip daddr {ip} return
+    ether daddr {{ ff:ff:ff:ff:ff:ff, {mac} }} ether type arp arp operation request arp daddr ip {ip} arp daddr ether {{ 00:00:00:00:00:00, {mac} }} return
+    ether daddr {mac} ether type arp arp operation reply arp daddr ip {ip} arp daddr ether {mac} return
+    counter drop
+  }}
+"
+            ));
+            source.push_str(&format!("    iifname \"{tap}\" jump {id}_src\n"));
+            destination.push_str(&format!("    oifname \"{tap}\" jump {id}_dst\n"));
+            egress.push_str(&format!("    iifname \"{tap}\" jump vm{index}_egress\n"));
+            ingress.push_str(&format!("    oifname \"{tap}\" jump vm{index}_ingress\n"));
+        }
+    }
+    script.push_str("  chain private_source { type filter hook prerouting priority -350; policy accept;\n");
+    script.push_str(&source);
+    script.push_str("  }\n  chain private_peers { type filter hook forward priority -15; policy accept;\n");
+    for ports in groups.values() {
+        let members = ports.join(", ");
+        script.push_str(&format!("    iifname {{ {members} }} oifname != {{ {members} }} counter drop\n"));
+        script.push_str(&format!("    oifname {{ {members} }} iifname != {{ {members} }} counter drop\n"));
+    }
+    script.push_str(&destination);
+    // Separate hooks are intentional. A source VM's accept verdict must
+    // still traverse the destination's quota, DDoS and ingress firewall.
+    script.push_str("  }\n  chain private_egress { type filter hook forward priority -14; policy accept;\n");
+    script.push_str(&egress);
+    script.push_str("  }\n  chain private_ingress { type filter hook forward priority -13; policy accept;\n");
+    script.push_str(&ingress);
+    script.push_str("  }\n");
+    Ok(())
 }
 
 /// Protect only Vexa-managed address ranges. This is deliberately separate
@@ -907,6 +1026,36 @@ mod tests {
     }
 
     #[test]
+    fn private_nics_require_source_guards_isolation_and_the_same_quota() {
+        let mut guest = vm();
+        guest.traffic_limit_bytes = Some(8192);
+        guest.traffic_used_bytes = 256;
+        let mut desired = vec![DesiredVmPolicy {
+            vm: guest,
+            profile: profile(false),
+            rules: vec![],
+            ipv4: vec![],
+            ipv6: vec![],
+            private: vec![PrivateBinding {
+                network: "vexa-private-test".into(),
+                address: "10.1.1.2".parse().unwrap(),
+                target: "vp021234567890".into(),
+                mac: "02:12:34:56:78:90".into(),
+            }],
+        }];
+        let rules = render_ruleset(&desired, false, false, &[], false).unwrap();
+        assert!(rules.contains("ether saddr 02:12:34:56:78:90 ether type ip ip saddr 10.1.1.2 return"));
+        assert!(rules.contains("arp saddr ether 02:12:34:56:78:90 arp saddr ip 10.1.1.2 return"));
+        assert!(rules.contains("iifname \"vp021234567890\" counter drop"));
+        assert!(rules.contains("oifname \"vp021234567890\" counter drop"));
+        assert!(rules.contains("iifname \"vp021234567890\" jump vm0_egress"));
+        assert!(rules.contains("oifname \"vp021234567890\" jump vm0_ingress"));
+        assert_eq!(rules.matches("quota vm0_traffic { over 8192 bytes used 256 bytes; }").count(), 1);
+        desired[0].private[0].target = "tap\" drop".into();
+        assert!(render_ruleset(&desired, false, false, &[], false).is_err());
+    }
+
+    #[test]
     fn completely_disabled_policy_creates_no_table() {
         let desired = vec![DesiredVmPolicy {
             vm: vm(),
@@ -914,6 +1063,7 @@ mod tests {
             rules: vec![],
             ipv4: vec![],
             ipv6: vec![],
+            private: vec![],
         }];
         assert_eq!(render_ruleset(&desired, false, false, &[], false).unwrap(), "");
     }
@@ -932,6 +1082,7 @@ mod tests {
             rules: vec![],
             ipv4: vec![],
             ipv6: vec![],
+            private: vec![],
         }];
         assert_eq!(render_ruleset(&desired, false, false, &[], false).unwrap(), "");
     }
@@ -947,6 +1098,7 @@ mod tests {
             rules: vec![],
             ipv4: vec![],
             ipv6: vec![],
+            private: vec![],
         }];
         let script = render_ruleset(&desired, false, false, &[], false).unwrap();
         assert!(script.contains("table bridge vexa_vm"));
@@ -966,6 +1118,7 @@ mod tests {
             rules: vec![],
             ipv4: vec![],
             ipv6: vec![],
+            private: vec![],
         }];
         let script = render_ruleset(&desired, false, false, &[], false).unwrap();
         assert!(script.contains("quota vm0_traffic { over 1000 bytes used 250 bytes; }"));
@@ -985,6 +1138,7 @@ mod tests {
             rules: vec![],
             ipv4: vec![],
             ipv6: vec![],
+            private: vec![],
         }];
         assert_eq!(
             render_ruleset(&desired, false, false, &[], true).unwrap(),
@@ -1000,6 +1154,7 @@ mod tests {
             rules: vec![],
             ipv4: vec!["192.0.2.10".into()],
             ipv6: vec![],
+            private: vec![],
         }];
         let script = render_ruleset(&desired, false, false, &[], false).unwrap();
         assert!(script.contains("table bridge vexa_vm"));
@@ -1023,6 +1178,7 @@ mod tests {
             rules: vec![],
             ipv4: vec!["192.0.2.10".into()],
             ipv6: vec!["2001:db8::10".into()],
+            private: vec![],
         }];
         let subnets = vec![
             "192.0.2.0/24".parse().unwrap(),
@@ -1057,6 +1213,7 @@ mod tests {
             rules: vec![],
             ipv4: vec!["192.0.2.10".into()],
             ipv6: vec![],
+            private: vec![],
         }];
         let subnets = vec!["192.0.2.0/24".parse().unwrap()];
         assert_eq!(
@@ -1073,6 +1230,7 @@ mod tests {
             rules: vec![],
             ipv4: vec!["192.0.2.10 } counter accept".into()],
             ipv6: vec![],
+            private: vec![],
         }];
         let subnets = vec!["192.0.2.0/24".parse().unwrap()];
         assert!(render_ruleset(&desired, true, false, &subnets, false).is_err());
@@ -1088,6 +1246,7 @@ mod tests {
             rules: vec![],
             ipv4: vec![],
             ipv6: vec![],
+            private: vec![],
         }];
         assert!(render_ruleset(&desired, false, false, &[], false).is_err());
     }
@@ -1100,6 +1259,7 @@ mod tests {
             rules: vec![],
             ipv4: vec!["192.0.2.10".into()],
             ipv6: vec!["2001:db8::10".into()],
+            private: vec![],
         }];
         let script = render_ruleset(&desired, false, true, &[], false).unwrap();
         assert!(script.contains("192.0.2.10"));
@@ -1119,6 +1279,7 @@ mod tests {
             rules: vec![],
             ipv4: vec!["192.0.2.10".into()],
             ipv6: vec![],
+            private: vec![],
         }];
         assert!(render_ruleset(&desired, false, true, &[], false).is_err());
     }
@@ -1134,6 +1295,7 @@ mod tests {
             rules: vec![],
             ipv4: vec!["192.0.2.10".into()],
             ipv6: vec![],
+            private: vec![],
         }];
         assert_eq!(render_ruleset(&desired, false, true, &[], false).unwrap(), "");
     }
@@ -1146,6 +1308,7 @@ mod tests {
             rules: vec![],
             ipv4: vec!["192.0.2.10 } counter accept".into()],
             ipv6: vec![],
+            private: vec![],
         }];
         assert!(render_ruleset(&desired, false, true, &[], false).is_err());
 
@@ -1155,6 +1318,7 @@ mod tests {
             rules: vec![],
             ipv4: vec!["2001:db8::10".into()],
             ipv6: vec![],
+            private: vec![],
         }];
         assert!(render_ruleset(&desired, false, true, &[], false).is_err());
     }
@@ -1169,6 +1333,7 @@ mod tests {
             rules: vec![],
             ipv4: vec![],
             ipv6: vec![],
+            private: vec![],
         }];
         assert!(render_ruleset(&desired, false, false, &[], false).is_err());
     }

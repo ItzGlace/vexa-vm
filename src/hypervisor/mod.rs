@@ -4,8 +4,12 @@
 //! command strings.  This keeps untrusted API values away from process
 //! execution and gives development/test builds a useful in-memory backend.
 
+pub mod hardware;
+pub use hardware::{HardwareCapabilities, HardwareOptions};
 pub mod libvirt;
+pub mod media;
 pub mod mock;
+pub mod nics;
 
 use std::{
     net::IpAddr,
@@ -167,6 +171,8 @@ pub enum VmImage {
     UnattendedWindowsIso {
         path: PathBuf,
         driver_iso: PathBuf,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        driver_sha256: Option<String>,
         image_index: u32,
         driver_version: String,
     },
@@ -230,6 +236,10 @@ pub enum Firmware {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CreateVmRequest {
+    #[serde(default)]
+    pub interfaces: nics::NetworkOptions,
+    #[serde(default)]
+    pub hardware: HardwareOptions,
     pub name: String,
     pub vcpus: u32,
     /// Maximum guest-visible memory entitlement. `initial_memory_mib` is kept
@@ -315,6 +325,13 @@ pub struct VncTarget {
     pub port: u16,
 }
 
+/// A flattened disk export, identified by a server-generated UUID, never a caller path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiskBackup {
+    pub size_bytes: u64,
+    pub sha256: String,
+}
+
 /// Recovery is deliberately explicit: no automatic fallback after a partial disk edit.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -328,6 +345,9 @@ pub struct RecoveryRequest {
 
 #[async_trait]
 pub trait Hypervisor: Send + Sync {
+    async fn hardware_capabilities(&self) -> HypervisorResult<HardwareCapabilities> {
+        Err(HypervisorError::BackendUnavailable("hardware discovery unavailable".into()))
+    }
     async fn capabilities(&self) -> HypervisorResult<HypervisorCapabilities>;
     async fn list_vms(&self) -> HypervisorResult<Vec<VmInfo>>;
     async fn get_vm(&self, name: &str) -> HypervisorResult<VmInfo>;
@@ -357,7 +377,29 @@ pub trait Hypervisor: Send + Sync {
     /// is exactly `expected_source`; an unrelated installer must never be
     /// detached merely because it uses a familiar target name.
     async fn detach_seed_media(&self, name: &str, expected_source: &Path) -> HypervisorResult<()>;
+    async fn optical_drives(&self, _name: &str) -> HypervisorResult<Vec<media::Drive>> {
+        Err(HypervisorError::BackendUnavailable("optical drives unavailable".into()))
+    }
+    async fn change_media(&self, _name: &str, _change: media::Change) -> HypervisorResult<()> {
+        Err(HypervisorError::BackendUnavailable("media changes unavailable".into()))
+    }
+    async fn set_autostart(&self, _name: &str, _uuid: Uuid, _enabled: bool) -> HypervisorResult<bool> {
+        Err(HypervisorError::BackendUnavailable("autostart unavailable".into()))
+    }
     async fn stats(&self, name: &str) -> HypervisorResult<VmStats>;
+    async fn interface_options(&self) -> HypervisorResult<nics::InterfaceOptions> {
+        Err(HypervisorError::BackendUnavailable("NIC capability discovery is unavailable".into()))
+    }
+    async fn validate_interfaces(&self, request: &CreateVmRequest) -> HypervisorResult<()> {
+        nics::validate(request)?;
+        if request.interfaces != Default::default() {
+            self.interface_options().await?.check(request)?;
+        }
+        Ok(())
+    }
+    async fn interfaces(&self, _name: &str) -> HypervisorResult<nics::InterfaceReport> {
+        Err(HypervisorError::BackendUnavailable("NIC diagnostics are unavailable".into()))
+    }
     /// Enable or disable the VM's primary network link in both its persistent
     /// definition and, when running, the live domain.
     async fn set_network_enabled(&self, name: &str, enabled: bool) -> HypervisorResult<()>;
@@ -376,6 +418,18 @@ pub trait Hypervisor: Send + Sync {
         Err(HypervisorError::BackendUnavailable(
             "this hypervisor backend does not expose a guest-agent command transport".into(),
         ))
+    }
+    fn simulated_backups(&self) -> bool {
+        false
+    }
+    async fn create_backup(&self, _name: &str, _expected: Uuid, _id: Uuid) -> HypervisorResult<DiskBackup> {
+        Err(HypervisorError::BackendUnavailable("disk exports require local libvirt".into()))
+    }
+    async fn read_backup(&self, _id: Uuid) -> HypervisorResult<DiskBackup> {
+        Err(HypervisorError::BackendUnavailable("disk verification requires local libvirt".into()))
+    }
+    async fn prune_backup(&self, _id: Uuid, _checksum: &str) -> HypervisorResult<()> {
+        Err(HypervisorError::BackendUnavailable("disk retention requires local libvirt".into()))
     }
     async fn create_snapshot(&self, name: &str, request: SnapshotRequest) -> HypervisorResult<SnapshotInfo>;
     async fn list_snapshots(&self, name: &str) -> HypervisorResult<Vec<SnapshotInfo>>;
@@ -469,6 +523,7 @@ pub(crate) fn validate_mac_address(mac: &str) -> HypervisorResult<()> {
 pub(crate) fn validate_create_request(request: &CreateVmRequest) -> HypervisorResult<()> {
     validate_vm_name(&request.name)?;
     validate_mac_address(&request.mac_address)?;
+    nics::validate(request)?;
     if let Some(bridge) = request.bridge.as_deref() {
         validate_bridge_name(bridge)?;
     }
@@ -577,6 +632,8 @@ mod tests {
     #[test]
     fn accepts_only_public_machine_type_contract_values() {
         let mut request = CreateVmRequest {
+            interfaces: Default::default(),
+            hardware: Default::default(),
             name: "machine-test".into(),
             vcpus: 2,
             memory_mib: 2048,

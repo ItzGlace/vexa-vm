@@ -32,10 +32,14 @@ const GIB: u64 = 1024 * 1024 * 1024;
 pub struct MockHypervisor {
     inner: Arc<RwLock<HashMap<String, MockVm>>>,
     next_vnc_port: Arc<AtomicU32>,
+    backups: Arc<RwLock<HashMap<Uuid, super::DiskBackup>>>,
 }
 
 #[derive(Clone)]
 struct MockVm {
+    interfaces: Vec<super::nics::Interface>,
+    drives: Vec<super::media::Drive>,
+    hardware: super::HardwareOptions,
     info: VmInfo,
     image: VmImage,
     cloud_init_iso: Option<PathBuf>,
@@ -56,6 +60,7 @@ impl MockHypervisor {
         Self {
             inner: Arc::new(RwLock::new(HashMap::new())),
             next_vnc_port: Arc::new(AtomicU32::new(5901)),
+            backups: Arc::default(),
         }
     }
 
@@ -102,6 +107,10 @@ impl MockHypervisor {
 
 #[async_trait]
 impl Hypervisor for MockHypervisor {
+    async fn hardware_capabilities(&self) -> HypervisorResult<super::HardwareCapabilities> {
+        Ok(super::HardwareCapabilities::mock())
+    }
+
     async fn capabilities(&self) -> HypervisorResult<HypervisorCapabilities> {
         Ok(HypervisorCapabilities {
             backend: "mock".into(),
@@ -136,6 +145,10 @@ impl Hypervisor for MockHypervisor {
 
     async fn create_vm(&self, request: CreateVmRequest) -> HypervisorResult<VmInfo> {
         validate_create_request(&request)?;
+        self.validate_interfaces(&request).await?;
+        let xml = super::nics::interfaces_xml(&request, "vexa-mock", "mock0", 8)?;
+        let interfaces = super::nics::parse(&format!("<domain><devices>{xml}</devices></domain>"), &HashMap::new(), request.start)?;
+        request.hardware.validate(&request, &self.hardware_capabilities().await?)?;
         let mut vms = self.inner.write().await;
         if vms.contains_key(&request.name) {
             return Err(HypervisorError::Conflict(format!(
@@ -170,6 +183,9 @@ impl Hypervisor for MockHypervisor {
         vms.insert(
             request.name,
             MockVm {
+                interfaces,
+                drives: super::media::initial_drives(&request.image, request.cloud_init_iso.as_deref()),
+                hardware: request.hardware,
                 info: info.clone(),
                 image: request.image,
                 cloud_init_iso: request.cloud_init_iso,
@@ -221,6 +237,13 @@ impl Hypervisor for MockHypervisor {
         validate_resize_request(&request)?;
         self.with_vm_mut(name, |vm| {
             if let Some(vcpus) = request.vcpus {
+                if vcpus != vm.info.vcpus && (vm.hardware.sockets.is_some()
+                    || !vm.hardware.pins.is_empty()
+                    || vm.hardware.disk_queues.is_some_and(|queues| queues > vcpus)
+                    || vm.interfaces.iter().any(|nic| nic.queues.is_some_and(|q| q > vcpus))
+                    || vm.hardware.hotplug_max.is_some_and(|max| max < vcpus)) {
+                    return Err(HypervisorError::Conflict("CPU change conflicts with the hardware layout".into()));
+                }
                 vm.info.vcpus = vcpus;
             }
             if let Some(memory_mib) = request.memory_mib {
@@ -234,6 +257,12 @@ impl Hypervisor for MockHypervisor {
                     ));
                 }
                 vm.info.disk_bytes = requested_bytes;
+            }
+            if let Some(limit) = request.network_limit_mbps {
+                for nic in &mut vm.interfaces {
+                    nic.download_mbps = limit;
+                    nic.upload_mbps = limit;
+                }
             }
             Ok(vm.info.clone())
         })
@@ -265,6 +294,15 @@ impl Hypervisor for MockHypervisor {
             ));
         }
         self.with_vm_mut(name, |vm| {
+            let mut drives = super::media::initial_drives(&request.image, request.cloud_init_iso.as_deref());
+            for drive in &mut drives {
+                if !drive.present {
+                    if let Some(existing) = vm.drives.iter().find(|item| item.target == drive.target) {
+                        *drive = existing.clone();
+                    }
+                }
+            }
+            vm.drives = drives;
             vm.image = request.image;
             vm.cloud_init_iso = request.cloud_init_iso;
             vm.info.disk_bytes = request.disk_gib.saturating_mul(GIB);
@@ -280,6 +318,28 @@ impl Hypervisor for MockHypervisor {
         .await
     }
 
+    async fn optical_drives(&self, name: &str) -> HypervisorResult<Vec<super::media::Drive>> {
+        self.with_vm_mut(name, |vm| Ok(vm.drives.clone())).await
+    }
+
+    async fn change_media(&self, name: &str, change: super::media::Change) -> HypervisorResult<()> {
+        self.with_vm_mut(name, |vm| {
+            let drive = change.check(&vm.info, &vm.drives)?;
+            let position = vm.drives.iter().position(|item| item.target == drive.target)
+                .ok_or_else(|| HypervisorError::Conflict("optical drive disappeared".into()))?;
+            vm.drives[position].source = change.source;
+            vm.drives[position].present = true;
+            Ok(())
+        }).await
+    }
+
+    async fn set_autostart(&self, name: &str, uuid: Uuid, enabled: bool) -> HypervisorResult<bool> {
+        self.with_vm_mut(name, |vm| {
+            super::media::check_identity(&vm.info, uuid)?;
+            Ok(std::mem::replace(&mut vm.info.autostart, enabled))
+        }).await
+    }
+
     async fn detach_seed_media(&self, name: &str, expected_source: &std::path::Path) -> HypervisorResult<()> {
         if !expected_source.is_absolute() {
             return Err(HypervisorError::InvalidInput(
@@ -288,6 +348,11 @@ impl Hypervisor for MockHypervisor {
         }
         self.with_vm_mut(name, |vm| match vm.cloud_init_iso.as_deref() {
             Some(source) if source == expected_source => {
+                for drive in &mut vm.drives {
+                    if drive.source.as_deref() == Some(expected_source) {
+                        drive.source = None;
+                    }
+                }
                 vm.cloud_init_iso = None;
                 Ok(())
             }
@@ -309,12 +374,69 @@ impl Hypervisor for MockHypervisor {
             .ok_or_else(|| HypervisorError::NotFound(name.to_owned()))
     }
 
+    async fn interface_options(&self) -> HypervisorResult<super::nics::InterfaceOptions> {
+        Ok(super::nics::InterfaceOptions::mock())
+    }
+
+    async fn interfaces(&self, name: &str) -> HypervisorResult<super::nics::InterfaceReport> {
+        validate_vm_name(name)?;
+        let vms = self.inner.read().await;
+        let vm = vms.get(name).ok_or_else(|| HypervisorError::NotFound(name.to_owned()))?;
+        let active = vm.info.state.is_active();
+        let mut interfaces = vm.interfaces.clone();
+        for nic in &mut interfaces {
+            nic.link_up = active.then_some(vm.network_enabled);
+        }
+        if interfaces.len() == 1 && active {
+            interfaces[0].rx_bytes = Some(vm.stats.network_rx_bytes);
+            interfaces[0].tx_bytes = Some(vm.stats.network_tx_bytes);
+        }
+        Ok(super::nics::InterfaceReport { interfaces, active, simulated:true })
+    }
+
     async fn set_network_enabled(&self, name: &str, enabled: bool) -> HypervisorResult<()> {
         self.with_vm_mut(name, |vm| {
             vm.network_enabled = enabled;
             Ok(())
         })
         .await
+    }
+
+    fn simulated_backups(&self) -> bool {
+        true
+    }
+
+    async fn create_backup(&self, name: &str, expected: Uuid, id: Uuid) -> HypervisorResult<super::DiskBackup> {
+        use sha2::{Digest, Sha256};
+        validate_vm_name(name)?;
+        let guests = self.inner.read().await;
+        let vm = guests.get(name).ok_or_else(|| HypervisorError::NotFound(name.into()))?;
+        if vm.info.uuid != Some(expected) || vm.info.state != VmPowerState::ShutOff {
+            return Err(HypervisorError::Conflict("a powered-off matching VM is required".into()));
+        }
+        let mut backups = self.backups.write().await;
+        if backups.contains_key(&id) {
+            return Err(HypervisorError::Conflict("backup already exists".into()));
+        }
+        let record = super::DiskBackup {
+            size_bytes: vm.info.disk_bytes,
+            sha256: format!("{:x}", Sha256::digest(id.as_bytes())),
+        };
+        backups.insert(id, record.clone());
+        Ok(record)
+    }
+
+    async fn read_backup(&self, id: Uuid) -> HypervisorResult<super::DiskBackup> {
+        self.backups.read().await.get(&id).cloned().ok_or_else(|| HypervisorError::NotFound("backup".into()))
+    }
+
+    async fn prune_backup(&self, id: Uuid, checksum: &str) -> HypervisorResult<()> {
+        let mut backups = self.backups.write().await;
+        if !backups.get(&id).is_some_and(|backup| backup.sha256 == checksum) {
+            return Err(HypervisorError::Conflict("changed backup".into()));
+        }
+        backups.remove(&id);
+        Ok(())
     }
 
     async fn create_snapshot(&self, name: &str, request: SnapshotRequest) -> HypervisorResult<SnapshotInfo> {
@@ -408,6 +530,8 @@ mod tests {
 
     fn create_request(name: &str) -> CreateVmRequest {
         CreateVmRequest {
+            interfaces: Default::default(),
+            hardware: Default::default(),
             name: name.into(),
             vcpus: 2,
             memory_mib: 2048,
@@ -425,6 +549,59 @@ mod tests {
             autostart: false,
             start: true,
         }
+    }
+
+    #[tokio::test]
+    async fn isolated_nics_share_quota_state_and_report_directional_limits() {
+        let backend = MockHypervisor::new();
+        let mut req = create_request("nic-test");
+        req.bridge = Some("vexa-mock".into());
+        req.network_limit_mbps = Some(100);
+        req.interfaces = serde_json::from_value(serde_json::json!({
+            "queues":2,"mtu":1500,"vlan":201,"download_mbps":80,"upload_mbps":15,
+            "private":[{"network":"vexa-private-test","address":"10.0.0.2"}]
+        })).unwrap();
+        backend.create_vm(req).await.unwrap();
+        let report = backend.interfaces("nic-test").await.unwrap();
+        assert_eq!(report.interfaces.len(), 2);
+        assert_eq!(report.interfaces[0].vlan, Some(201));
+        assert_eq!(report.interfaces[0].queues, Some(2));
+        assert_eq!(report.interfaces[0].mtu, Some(1500));
+        assert!(report.interfaces[1].managed_private);
+        assert_eq!(report.interfaces[1].private_address.unwrap().to_string(), "10.0.0.2");
+        for nic in report.interfaces {
+            assert_eq!(nic.download_mbps, Some(80));
+            assert_eq!(nic.upload_mbps, Some(15));
+            assert_eq!(nic.link_up, Some(true));
+        }
+        backend.set_network_enabled("nic-test", false).await.unwrap();
+        assert!(backend.interfaces("nic-test").await.unwrap().interfaces.iter().all(|nic| nic.link_up == Some(false)));
+    }
+
+    #[tokio::test]
+    async fn rejects_unsafe_or_unsupported_interfaces_before_creation() {
+        let backend = MockHypervisor::new();
+        let mut req = create_request("nic-test");
+        req.network_limit_mbps = Some(100);
+        for value in [
+            serde_json::json!({"queues":3}),
+            serde_json::json!({"model":"e1000e","queues":2}),
+            serde_json::json!({"download_mbps":101}),
+            serde_json::json!({"mtu":1599}),
+            serde_json::json!({"vlan":4095}),
+            serde_json::json!({"private":[{"network":"vexa-private-lab","address":"198.51.100.10"}]}),
+            serde_json::json!({"private":[{"network":"vexa-private-lab'/>","address":"10.0.0.2"}]}),
+            serde_json::json!({"private":[{"network":"vexa-private-offline","address":"10.0.0.2"}]}),
+        ] {
+            req.interfaces = serde_json::from_value(value).unwrap();
+            assert!(backend.create_vm(req.clone()).await.is_err());
+        }
+        for mac in ["ff:ff:ff:ff:ff:ff","00:00:00:00:00:00","01:23:45:67:89:ab"] {
+            req.interfaces = Default::default();
+            req.mac_address = mac.into();
+            assert!(backend.create_vm(req.clone()).await.is_err());
+        }
+        assert!(backend.list_vms().await.unwrap().is_empty());
     }
 
     #[tokio::test]

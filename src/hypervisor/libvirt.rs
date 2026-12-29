@@ -5,6 +5,10 @@
 //! VM/interface names are validated, image sources are canonicalized beneath
 //! configured roots, and writable disks are derived from the storage root.
 
+#[cfg(target_os = "linux")]
+mod backups;
+mod optical;
+mod interfaces;
 mod support;
 pub(crate) use support::validate_recovery;
 
@@ -455,29 +459,33 @@ impl LibvirtHypervisor {
         Ok(())
     }
 
+    async fn probe_hardware(&self, machine: &str) -> HypervisorResult<super::HardwareCapabilities> {
+        let xml = self.virsh("domain-capabilities", &[
+            "domcapabilities", "--virttype", "kvm", "--arch", "x86_64",
+            "--machine", qemu_machine_type(machine)?,
+        ]).await?;
+        let version = self.virsh("hardware-version", &["version", "--daemon"]).await?;
+        let caps = super::HardwareCapabilities::discover(&xml, &version).await;
+        if caps.max_vcpus == 0 || caps.cpu_models.is_empty() {
+            return Err(HypervisorError::BackendUnavailable("no x86 KVM CPU capabilities reported".into()));
+        }
+        Ok(caps)
+    }
+
     async fn build_domain_xml(
         &self,
         request: &CreateVmRequest,
         disk_path: &Path,
+        caps: &super::HardwareCapabilities,
     ) -> HypervisorResult<String> {
         let disk_path = xml_escape(&utf8_path(disk_path)?);
-        let network_queues = request.vcpus.clamp(1, 8);
-        let interface = if let Some(tap_name) = request.tap_name.as_deref() {
-            validate_bridge_name(tap_name)?;
-            format!(
-                "<interface type='ethernet'><mac address='{{mac}}'/><target dev='{}' managed='no'/><model type='virtio'/><driver name='vhost' queues='{network_queues}'/>{{bandwidth}}</interface>",
-                xml_escape(tap_name),
-            )
-        } else {
-            let bridge = request.bridge.as_deref().unwrap_or(&self.config.default_bridge);
-            validate_bridge_name(bridge)?;
-            format!(
-                "<interface type='bridge'><mac address='{{mac}}'/><source bridge='{}'/><target dev='{}'/><model type='virtio'/><driver name='vhost' queues='{network_queues}'/>{{bandwidth}}</interface>",
-                xml_escape(bridge),
-                xml_escape(&stable_tap_name(&request.mac_address)?),
-            )
-        };
-        let mac = xml_escape(&request.mac_address.to_ascii_lowercase());
+        let hardware = &request.hardware;
+        let cpu = hardware.domain_xml(request, caps)?;
+        let devices = hardware.devices_xml(&disk_path, request.vcpus, caps)?;
+        let interface = super::nics::interfaces_xml(
+            request, &self.config.default_bridge, &stable_tap_name(&request.mac_address)?,
+            interfaces::queue_limit(),
+        )?;
         let name = xml_escape(&request.name);
         let firmware = if request.firmware == Firmware::Uefi {
             " firmware='efi'"
@@ -524,12 +532,7 @@ impl LibvirtHypervisor {
         } else {
             String::new()
         };
-        let bandwidth = request.network_limit_mbps.map_or_else(String::new, |mbps| {
-            let kilobytes_per_second = mbps.saturating_mul(125);
-            format!(
-                "<bandwidth><inbound average='{kilobytes_per_second}'/><outbound average='{kilobytes_per_second}'/></bandwidth>"
-            )
-        });
+
         let guest_tools_channel = match request.guest_tools_socket.as_deref() {
             Some(path) => guest_tools_channel_xml(path)?,
             None => String::new(),
@@ -544,37 +547,32 @@ impl LibvirtHypervisor {
                 "virtio"
             };
 
-        let interface = interface
-            .replace("{mac}", &mac)
-            .replace("{bandwidth}", &bandwidth);
+
         Ok(format!(
             "<domain type='kvm'>\
              <name>{name}</name>\
              <memory unit='MiB'>{memory}</memory>\
              <currentMemory unit='MiB'>{initial_memory}</currentMemory>\
-             <vcpu placement='static'>{vcpus}</vcpu>\
-             <cpu mode='host-passthrough' check='none'/>\
-             <os{firmware}><type arch='x86_64' machine='{machine_type}'>hvm</type><boot dev='hd'/><boot dev='cdrom'/></os>\
-             <features><acpi/><apic/></features>\
+             {cpu}\
+             <os{firmware}><type arch='x86_64' machine='{machine_type}'>hvm</type>{boot}</os>\
+             <features><acpi/><apic/>{features}</features>\
              <clock offset='utc'/>\
-             <on_poweroff>destroy</on_poweroff><on_reboot>restart</on_reboot><on_crash>restart</on_crash>\
+             <on_poweroff>destroy</on_poweroff><on_reboot>restart</on_reboot><on_crash>{crash}</on_crash>\
              <devices>\
-               <controller type='scsi' model='virtio-scsi'/>\
-               <disk type='file' device='disk'><driver name='qemu' type='qcow2' cache='none' io='native' discard='unmap'/><source file='{disk_path}'/><target dev='vda' bus='virtio'/></disk>\
+               {devices}\
                {installer}{cloud_init}{driver_media}\
                {interface}\
-               <serial type='pty'><target port='0'/></serial><console type='pty'><target type='serial' port='0'/></console>\
-               <channel type='unix'><target type='virtio' name='org.qemu.guest_agent.0'/></channel>\
                {guest_tools_channel}\
                <graphics type='vnc' port='-1' autoport='yes' listen='127.0.0.1'><listen type='address' address='127.0.0.1'/></graphics>\
                <video><model type='{video_model}' heads='1' primary='yes'/></video>\
                <rng model='virtio'><backend model='random'>/dev/urandom</backend></rng>\
-               <memballoon model='virtio'><stats period='5'/></memballoon>\
              </devices>\
              </domain>",
             memory = request.memory_mib,
             initial_memory = request.initial_memory_mib.unwrap_or(request.memory_mib),
-            vcpus = request.vcpus,
+            features = hardware.features_xml(),
+            boot = hardware.boot_xml(),
+            crash = hardware.crash_policy,
         ))
     }
 
@@ -600,7 +598,7 @@ impl LibvirtHypervisor {
             .unwrap_or(0);
         let autostart = fields
             .get("autostart")
-            .is_some_and(|value| value.eq_ignore_ascii_case("enable"));
+            .is_some_and(|value| matches!(value.to_ascii_lowercase().as_str(), "enable" | "enabled" | "yes"));
         let persistent = fields
             .get("persistent")
             .map(|value| value.eq_ignore_ascii_case("yes"))
@@ -756,6 +754,10 @@ impl LibvirtHypervisor {
 
 #[async_trait]
 impl Hypervisor for LibvirtHypervisor {
+    async fn hardware_capabilities(&self) -> HypervisorResult<super::HardwareCapabilities> {
+        self.probe_hardware("q35").await
+    }
+
     async fn capabilities(&self) -> HypervisorResult<HypervisorCapabilities> {
         let kvm_device_available = Path::new("/dev/kvm").exists();
         let Some(_) = self.virsh.as_ref() else {
@@ -851,10 +853,23 @@ impl Hypervisor for LibvirtHypervisor {
             )));
         }
 
+        let caps = match self.probe_hardware(&request.machine_type).await {
+            Ok(caps) => caps,
+            // Old daemons may lack the discovery command. Keep existing jobs
+            // functional without enabling any optional hardware.
+            Err(_) if request.hardware == Default::default() => super::HardwareCapabilities {
+                max_vcpus: 512,
+                cpu_models: vec!["host-passthrough".into()],
+                ..Default::default()
+            },
+            Err(error) => return Err(error),
+        };
+        self.validate_interfaces(&request).await?;
+        request.hardware.validate(&request, &caps)?;
         let disk_path = self.managed_disk_path(&request.name).await?;
         self.create_disk(&request.image, &disk_path, request.disk_gib)
             .await?;
-        let xml = match self.build_domain_xml(&request, &disk_path).await {
+        let xml = match self.build_domain_xml(&request, &disk_path, &caps).await {
             Ok(xml) => xml,
             Err(error) => {
                 let _ = tokio::fs::remove_file(&disk_path).await;
@@ -961,6 +976,7 @@ impl Hypervisor for LibvirtHypervisor {
         match action {
             PowerAction::Start => {
                 if current.state == VmPowerState::ShutOff {
+                    self.check_private_start(name).await?;
                     self.virsh("start-domain", &["start", name]).await?;
                 } else if current.state == VmPowerState::Paused {
                     self.virsh("resume-domain", &["resume", name]).await?;
@@ -1045,19 +1061,11 @@ impl Hypervisor for LibvirtHypervisor {
         let current = self.inspect_vm(name).await?;
         let active = current.state.is_active();
 
-        if let Some(vcpus) = request.vcpus {
+        if let Some(vcpus) = request.vcpus.filter(|&v| v != current.vcpus) {
+            let xml = self.virsh("check-cpu-layout", &["dumpxml", name, "--inactive"]).await?;
+            let max = super::hardware::cpu_resize_limit(&xml, current.vcpus, vcpus, active)?;
             let value = vcpus.to_string();
-            let increase = vcpus >= current.vcpus;
-            if increase {
-                self.virsh(
-                    "set-maximum-vcpus",
-                    &["setvcpus", name, &value, "--maximum", "--config"],
-                )
-                .await?;
-            }
-            self.virsh("set-vcpus", &["setvcpus", name, &value, "--config"])
-                .await?;
-            if !increase {
+            if vcpus > max {
                 self.virsh(
                     "set-maximum-vcpus",
                     &["setvcpus", name, &value, "--maximum", "--config"],
@@ -1065,9 +1073,9 @@ impl Hypervisor for LibvirtHypervisor {
                 .await?;
             }
             if active {
-                let _ = self
-                    .virsh("set-live-vcpus", &["setvcpus", name, &value, "--live"])
-                    .await;
+                self.virsh("hotplug-vcpus", &["setvcpus", name, &value, "--live", "--config"]).await?;
+            } else {
+                self.virsh("set-vcpus", &["setvcpus", name, &value, "--config"]).await?;
             }
         }
 
@@ -1097,6 +1105,9 @@ impl Hypervisor for LibvirtHypervisor {
             let target = target
                 .ok_or_else(|| HypervisorError::InvalidResponse("VM has no primary disk target".into()))?;
             let current_bytes = self.disk_capacity(name, &target).await?;
+            if current_bytes == 0 {
+                return Err(HypervisorError::InvalidResponse("cannot verify disk capacity".into()));
+            }
             if new_bytes < current_bytes {
                 return Err(HypervisorError::InvalidInput(
                     "disk shrinking is not supported".into(),
@@ -1121,44 +1132,7 @@ impl Hypervisor for LibvirtHypervisor {
             }
         }
         if let Some(limit) = request.network_limit_mbps {
-            let interface = current
-                .mac_address
-                .as_deref()
-                .ok_or_else(|| HypervisorError::InvalidResponse("VM has no network interface MAC".into()))?;
-            let average = limit.map(|mbps| mbps.saturating_mul(125)).unwrap_or(0);
-            let inbound = format!("{average},0,0");
-            let outbound = inbound.clone();
-            self.virsh(
-                "set-network-bandwidth",
-                &[
-                    "domiftune",
-                    name,
-                    interface,
-                    "--inbound",
-                    &inbound,
-                    "--outbound",
-                    &outbound,
-                    "--config",
-                ],
-            )
-            .await?;
-            if active {
-                let _ = self
-                    .virsh(
-                        "set-live-network-bandwidth",
-                        &[
-                            "domiftune",
-                            name,
-                            interface,
-                            "--inbound",
-                            &inbound,
-                            "--outbound",
-                            &outbound,
-                            "--live",
-                        ],
-                    )
-                    .await;
-            }
+            self.set_port_rates(&current, limit).await?;
         }
         self.inspect_vm(name).await
     }
@@ -1218,7 +1192,12 @@ impl Hypervisor for LibvirtHypervisor {
             .as_deref()
             .ok_or_else(|| HypervisorError::InvalidResponse("VM has no primary disk".into()))?;
         let disk_path = self.validate_managed_existing_disk(disk_path).await?;
+        if request.image.is_unattended_windows() {
+            let xml = self.virsh("check-windows-boot-disk", &["dumpxml", name, "--inactive"]).await?;
+            super::hardware::check_windows_disk(&xml)?;
+        }
         if current.state.is_active() {
+            self.check_private_start(name).await?;
             self.virsh("stop-for-reinstall", &["destroy", name]).await?;
         }
         if let Some(path) = request.guest_tools_socket.as_deref() {
@@ -1277,6 +1256,7 @@ impl Hypervisor for LibvirtHypervisor {
                 self.attach_or_change_cdrom(name, "sdd", &source).await?;
             }
             if request.start {
+                self.check_private_start(name).await?;
                 self.virsh("start-reinstalled-domain", &["start", name]).await?;
             }
             Ok::<(), HypervisorError>(())
@@ -1297,6 +1277,18 @@ impl Hypervisor for LibvirtHypervisor {
 
         tokio::fs::remove_file(&backup_disk).await?;
         self.inspect_vm(name).await
+    }
+
+    async fn optical_drives(&self, name: &str) -> HypervisorResult<Vec<super::media::Drive>> {
+        self.read_optical_drives(name).await
+    }
+
+    async fn change_media(&self, name: &str, change: super::media::Change) -> HypervisorResult<()> {
+        self.apply_media_change(name, change).await
+    }
+
+    async fn set_autostart(&self, name: &str, uuid: Uuid, enabled: bool) -> HypervisorResult<bool> {
+        self.apply_autostart(name, uuid, enabled).await
     }
 
     async fn detach_seed_media(&self, name: &str, expected_source: &Path) -> HypervisorResult<()> {
@@ -1411,69 +1403,32 @@ impl Hypervisor for LibvirtHypervisor {
         let current = self.inspect_vm(name).await?;
         if current.interface_type.as_deref() == Some("ethernet") {
             let interface = current.interface_name.as_deref().ok_or_else(|| {
-                HypervisorError::InvalidResponse(
-                    "legacy ethernet VM has no persistent target interface".into(),
-                )
+                HypervisorError::InvalidResponse("legacy ethernet VM has no persistent target interface".into())
             })?;
             validate_bridge_name(interface).map_err(|_| {
-                HypervisorError::InvalidResponse(
-                    "legacy ethernet VM has an invalid persistent target interface".into(),
-                )
+                HypervisorError::InvalidResponse("legacy ethernet VM has an invalid persistent target interface".into())
             })?;
             let tuntaps = self.ip("inspect-persistent-tap", &["tuntap", "show"]).await?;
             validate_persistent_tap(&tuntaps, interface)?;
-            let mac = current.mac_address.as_deref().ok_or_else(|| {
-                HypervisorError::InvalidResponse("legacy ethernet VM has no network interface MAC".into())
-            })?;
+            self.set_managed_links(&current, enabled).await?;
             let link_state = if enabled { "up" } else { "down" };
-            self.virsh(
-                "set-persistent-network-link",
-                &["domif-setlink", name, mac, link_state, "--config"],
-            )
-            .await?;
-            if current.state.is_active() {
-                self.virsh(
-                    "set-live-network-link",
-                    &["domif-setlink", name, mac, link_state],
-                )
-                .await?;
-            }
-            self.ip(
-                "set-persistent-tap-link",
-                &[
-                    "link",
-                    "set",
-                    "dev",
-                    interface,
-                    link_state,
-                ],
-            )
-            .await?;
+            self.ip("set-persistent-tap-link", &["link", "set", "dev", interface, link_state]).await?;
             return Ok(());
         }
-        let interface = current
-            .mac_address
-            .as_deref()
-            .ok_or_else(|| HypervisorError::InvalidResponse("VM has no network interface MAC".into()))?;
-        let link_state = if enabled { "up" } else { "down" };
-        self.virsh(
-            "set-persistent-network-link",
-            &["domif-setlink", name, interface, link_state, "--config"],
-        )
-        .await?;
-        if current.state.is_active() {
-            self.virsh(
-                "set-live-network-link",
-                &["domif-setlink", name, interface, link_state],
-            )
-            .await?;
-        }
-        Ok(())
+        self.set_managed_links(&current, enabled).await
+    }
+
+    async fn interfaces(&self, name:&str) -> HypervisorResult<super::nics::InterfaceReport> {
+        self.interface_report(name).await
+    }
+
+    async fn interface_options(&self) -> HypervisorResult<super::nics::InterfaceOptions> {
+        self.discover_interfaces().await
     }
 
     async fn ensure_network_multiqueue(&self, name: &str, queues: u32) -> HypervisorResult<bool> {
         validate_vm_name(name)?;
-        let queues = queues.clamp(1, 8);
+        let queues = queues.clamp(1, interfaces::queue_limit());
         let _guard = self.mutation_lock.lock().await;
         let xml = self
             .virsh("inspect-network-multiqueue", &["dumpxml", name, "--inactive"])
@@ -1494,6 +1449,19 @@ impl Hypervisor for LibvirtHypervisor {
     async fn guest_agent_command(&self, name: &str, command: Value) -> HypervisorResult<Value> {
         self.ensure_domain(name).await?;
         self.qemu_agent_command_private(name, &command).await
+    }
+
+    #[cfg(target_os = "linux")]
+    async fn create_backup(&self, name: &str, expected: Uuid, id: Uuid) -> HypervisorResult<super::DiskBackup> {
+        self.create_backup_impl(name, expected, id).await
+    }
+    #[cfg(target_os = "linux")]
+    async fn read_backup(&self, id: Uuid) -> HypervisorResult<super::DiskBackup> {
+        self.read_backup_impl(id).await
+    }
+    #[cfg(target_os = "linux")]
+    async fn prune_backup(&self, id: Uuid, checksum: &str) -> HypervisorResult<()> {
+        self.prune_backup_impl(id, checksum).await
     }
 
     async fn create_snapshot(&self, name: &str, request: SnapshotRequest) -> HypervisorResult<SnapshotInfo> {
@@ -1875,28 +1843,24 @@ fn xml_tag(xml: &str, tag: &str) -> Option<String> {
 }
 
 fn ensure_virtio_interface_queues(xml: &str, queues: u32) -> HypervisorResult<String> {
-    let queues = queues.clamp(1, 8);
-    let mut output = String::with_capacity(xml.len() + 64);
-    let mut cursor = 0;
-    while let Some(relative_start) = xml[cursor..].find("<interface") {
-        let start = cursor + relative_start;
-        output.push_str(&xml[cursor..start]);
-        let relative_end = xml[start..].find("</interface>").ok_or_else(|| {
-            HypervisorError::InvalidResponse("libvirt returned malformed interface XML".into())
-        })?;
-        let end = start + relative_end + "</interface>".len();
-        let block = &xml[start..end];
-        if block.contains("<model type='virtio'") || block.contains("<model type=\"virtio\"") {
-            output.push_str(&ensure_interface_block_queues(block, queues)?);
-        } else {
-            output.push_str(block);
-        }
-        cursor = end;
+    if !xml.contains("ua-vexa-") { return Ok(xml.to_owned()); }
+    let document = roxmltree::Document::parse(xml)
+        .map_err(|_| HypervisorError::InvalidResponse("malformed interface XML".into()))?;
+    let mut updated = xml.to_owned();
+    // Only touch explicitly opted-in interfaces. Preserve manual queue counts,
+    // unmanaged NICs, metadata and unrelated device definitions byte-for-byte.
+    let blocks = document.root_element().children().filter(|e| e.has_tag_name("devices"))
+        .flat_map(|e| e.children()).filter(|e| e.has_tag_name("interface"))
+        .filter(|e| e.children().any(|v|v.has_tag_name("model") && v.attribute("type")==Some("virtio")))
+        .filter(|e| e.children().any(|v|v.has_tag_name("alias") &&
+            v.attribute("name").is_some_and(|n|n=="ua-vexa-auto" || n.starts_with("ua-vexa-private-"))))
+        .map(|e| e.range()).collect::<Vec<_>>();
+    for range in blocks.into_iter().rev() {
+        let replacement = ensure_interface_block_queues(&xml[range.clone()], queues.clamp(1,8))?;
+        updated.replace_range(range,&replacement);
     }
-    output.push_str(&xml[cursor..]);
-    Ok(output)
+    Ok(updated)
 }
-
 fn ensure_interface_block_queues(block: &str, queues: u32) -> HypervisorResult<String> {
     let value = queues.to_string();
     if let Some(driver_start) = block.find("<driver") {
@@ -2013,7 +1977,7 @@ mod tests {
 
     #[test]
     fn adds_and_updates_virtio_network_multiqueue() {
-        let without = "<domain><devices><interface type='bridge'><mac address='52:54:00:00:00:01'/><model type='virtio'/></interface></devices></domain>";
+        let without = "<domain><devices><interface type='bridge'><mac address='52:54:00:00:00:01'/><model type='virtio'/><alias name='ua-vexa-auto'/></interface></devices></domain>";
         let added = ensure_virtio_interface_queues(without, 4).unwrap();
         assert!(added.contains("<driver name='vhost' queues='4'/>") );
         let updated = ensure_virtio_interface_queues(&added, 8).unwrap();
@@ -2024,6 +1988,19 @@ mod tests {
             ensure_virtio_interface_queues(unchanged_non_virtio, 8).unwrap(),
             unchanged_non_virtio
         );
+    }
+
+    #[test]
+    fn reconciliation_preserves_manual_and_unmanaged_interface_xml() {
+        let unmanaged = "<interface type='bridge'><model type='virtio'/><driver name='vhost' queues='3'/></interface>";
+        let automatic = "<interface type='network'><model type='virtio'/><driver name='vhost' queues='2'/><alias name='ua-vexa-private-0'/></interface>";
+        let xml = format!("<domain><metadata>{automatic}</metadata><devices>{automatic}{unmanaged}</devices></domain>");
+        let updated = ensure_virtio_interface_queues(&xml, 5).unwrap();
+        assert_eq!(updated, xml.replacen(
+            &format!("<devices>{automatic}"), &format!("<devices>{}", automatic.replace("queues='2'", "queues='5'")), 1
+        ));
+        let legacy = "<domain><devices><interface><model type='virtio'/></interface></devices></domain>";
+        assert_eq!(ensure_virtio_interface_queues(legacy, 4).unwrap(), legacy);
     }
 
     #[test]

@@ -1,0 +1,77 @@
+[
+  {
+    "id": "ubuntu-24-04-20261213", "name": "Ubuntu 24.04 LTS", "os_family": "ubuntu", "version": "24.04",
+    "url": "https://cloud-images.ubuntu.com/releases/noble/release-20261213/ubuntu-24.04-server-cloudimg-amd64.img",
+    "source": "https://cloud-images.ubuntu.com/releases/noble/release-20261213/SHA256SUMS",
+    "sha256": "ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2",
+    "cloud_init": true
+  },
+  {
+    "id": "debian-13-20261217", "name": "Debian 13 GenericCloud", "os_family": "debian", "version": "13",
+    "url": "https://cloud.debian.org/images/cloud/trixie/20261217-2695/debian-13-genericcloud-amd64-20261217-2695.qcow2",
+    "source": "https://cloud.debian.org/images/cloud/trixie/20261217-2695/SHA512SUMS",
+    "sha256": "439392024a2d372cd83d32f115196f3eec70436ae98a5d3adbf3f9232b1b4369",
+    "cloud_init": true
+  },
+  {
+    "id": "alma-9-9-20261130", "name": "AlmaLinux 9.9 GenericCloud", "os_family": "almalinux", "version": "9.9",
+    "url": "https://repo.almalinux.org/almalinux/9/cloud/x86_64/images/AlmaLinux-9-GenericCloud-9.9-20261130.x86_64.qcow2",
+    "source": "https://repo.almalinux.org/almalinux/9/cloud/x86_64/images/CHECKSUM",
+    "sha256": "8d1aefbea25472d141055c2aa0a9da383fae2a948d676de8a689b47f74c1ee5b",
+    "cloud_init": true
+  },
+  {
+    "id": "rocky-9-9-20261112", "name": "Rocky Linux 9.9 GenericCloud", "os_family": "rocky", "version": "9.9",
+    "url": "https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2",
+    "source": "https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2.CHECKSUM",
+    "sha256": "4f88f4209de50813d8054ab97309e7169a580206a0c4ea04f375d36c4846d50e",
+    "cloud_init": true
+  },
+  {
+    "id": "fedora-45-1-4", "name": "Fedora Cloud 45", "os_family": "fedora", "version": "45",
+    "url": "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2",
+    "source": "https://fedoraproject.org/releases.json",
+    "sha256": "50bdc5e70f6a24f540932d15411c1c6ae9fcfa40fb990d876d83c5cc823b2ad0",
+    "cloud_init": true
+  },
+  {
+    "id": "centos-stream-10-20261215", "name": "CentOS Stream 10", "os_family": "centos", "version": "10",
+    "url": "https://cloud.centos.org/centos/10-stream/x86_64/images/CentOS-Stream-GenericCloud-10-20261215.0.x86_64.qcow2",
+    "source": "https://cloud.centos.org/centos/10-stream/x86_64/images/CentOS-Stream-GenericCloud-10-20261215.0.x86_64.qcow2.SHA256SUM",
+    "sha256": "85f792e7758a40b5d14736c423e8f4a23a6f261ae718b2d7e512dfa87cd6eb77",
+    "cloud_init": true,
+    "note": "Requires a guest CPU supporting x86-64-v3."
+  },
+  {
+    "id": "debian-13-8-netinst", "name": "Debian 13.8 network installer", "os_family": "debian", "version": "13.8.0",
+    "url": "https://cdimage.debian.org/debian-cd/13.8.0/amd64/iso-cd/debian-13.8.0-amd64-netinst.iso",
+    "source": "https://cdimage.debian.org/debian-cd/13.8.0/amd64/iso-cd/SHA256SUMS",
+    "sha256": "3770c7a54890f7574a68a8b402e553806a81d6bccfb379554caad3a9a857931e",
+    "cloud_init": false,
+    "note": "Complete setup over VNC. The installer needs internet access for packages."
+  },
+  {
+    "id": "virtio-win", "name": "VirtIO Windows driver ISO", "os_family": "virtio-win",
+    "source": "https://github.com/virtio-win/virtio-win-pkg-scripts",
+    "cloud_init": false,
+    "note": "Use the stable signed driver ISO and a trusted SHA-256. This disc supplies drivers only."
+  },
+  {
+    "id": "windows-server-2025", "name": "Windows Server 2025", "os_family": "windows", "version": "2025",
+    "source": "https://www.microsoft.com/en-us/evalcenter/download-windows-server-2025",
+    "cloud_init": false, "driver": "2k25",
+    "note": "Use your licensed ISO or an eligible evaluation copy. Evaluation terms and expiry apply."
+  },
+  {
+    "id": "windows-11", "name": "Windows 11", "os_family": "windows", "version": "11",
+    "source": "https://www.microsoft.com/en-us/software-download/windows11",
+    "cloud_init": false, "driver": "w11",
+    "note": "Use licensed media. Select UEFI, TPM 2.0, Secure Boot capability, 2 or more vCPUs, at least 4 GiB RAM and a 64 GiB disk."
+  },
+  {
+    "id": "windows-10", "name": "Windows 10", "os_family": "windows", "version": "10",
+    "source": "https://www.microsoft.com/en-us/software-download/windows10ISO",
+    "cloud_init": false, "driver": "w10",
+    "note": "Use licensed media. Standard support ended in October 2025. Check your edition and update entitlement before deployment."
+  }
+]

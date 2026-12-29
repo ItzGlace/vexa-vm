@@ -133,6 +133,10 @@ pub struct ApproveRollbackBody {
 }
 
 pub struct CreateVmBody {
+    pub hardware: crate::hypervisor::HardwareOptions,
+    pub interfaces: crate::hypervisor::nics::NetworkOptions,
+    pub provisioning: Option<crate::services::provisioning::Plan>,
+    pub application: Option<crate::services::installations::InstallRequest>,
     pub spec: NewVm,
     pub password: Option<String>,
     pub ip_addresses: Vec<String>,
@@ -148,6 +152,12 @@ pub struct CreateVmBody {
 
 #[derive(Deserialize)]
 struct CreateVmBodyWire {
+    #[serde(default)]
+    hardware: crate::hypervisor::HardwareOptions,
+    #[serde(default)]
+    interfaces: crate::hypervisor::nics::NetworkOptions,
+    provisioning: Option<crate::services::provisioning::Plan>,
+    application: Option<crate::services::installations::InstallRequest>,
     #[serde(flatten)]
     spec: NewVm,
     password: Option<String>,
@@ -170,9 +180,19 @@ impl<'de> Deserialize<'de> for CreateVmBody {
         let root_username_was_supplied = value
             .as_object()
             .is_some_and(|object| object.contains_key("root_username"));
-        let wire: CreateVmBodyWire = serde_json::from_value(value).map_err(serde::de::Error::custom)?;
+        // An explicit null has the same intent as zero (unlimited). Only
+        // omission inherits a default. Distinguish these before fingerprinting.
+        let unlimited = value.get("traffic_limit_bytes").is_some_and(Value::is_null);
+        let mut wire: CreateVmBodyWire = serde_json::from_value(value).map_err(serde::de::Error::custom)?;
+        if unlimited {
+            wire.spec.traffic_limit_bytes = Some(0);
+        }
         Ok(Self {
             spec: wire.spec,
+            hardware: wire.hardware,
+            interfaces: wire.interfaces,
+            provisioning: wire.provisioning,
+            application: wire.application,
             password: wire.password,
             ip_addresses: wire.ip_addresses,
             dns_servers: wire.dns_servers,
@@ -245,6 +265,9 @@ pub struct CreateTokenBody {
 #[derive(Deserialize)]
 pub struct IpAddressPatch {
     pub status: Option<IpStatus>,
+    /// Conditional inventory reservation. Never release an address assigned
+    /// to a guest after the operator loaded the page.
+    pub expected_status: Option<IpStatus>,
     pub vm_id: Option<String>,
     #[serde(default)]
     pub primary: bool,
@@ -299,8 +322,12 @@ pub struct CredentialsBody {
     pub new_password: Option<String>,
 }
 
+mod image_templates;
+
 #[derive(Deserialize)]
 pub struct NewIsoBody {
+    #[serde(flatten)]
+    template: image_templates::Selection,
     pub id: Option<String>,
     pub slug: String,
     pub name: String,
@@ -644,6 +671,16 @@ pub async fn get_vm(
     Ok(Json(json!({ "vm": enrich_vm(&state, vm)? })).into_response())
 }
 
+pub async fn hardware_capabilities(
+    State(state): State<Arc<AppState>>,
+    Extension(auth): Extension<AuthContext>,
+) -> AppResult<Response> {
+    if !auth.allows("vms:create") {
+        auth.require("host:read")?;
+    }
+    Ok(Json(state.hypervisor.hardware_capabilities().await?).into_response())
+}
+
 pub async fn create_vm(
     State(state): State<Arc<AppState>>,
     Extension(auth): Extension<AuthContext>,
@@ -651,6 +688,21 @@ pub async fn create_vm(
     Json(mut input): Json<CreateVmBody>,
 ) -> AppResult<Response> {
     auth.require("vms:create")?;
+    if input.provisioning.is_some() {
+        crate::services::provisioning::authorize(&auth)?;
+    }
+    if input.application.is_some() {
+        super::applications::authorize(&auth)?;
+    }
+    if input.hardware != Default::default() {
+        auth.require("vms:resources:write")?;
+    }
+    if input.interfaces != Default::default()
+        || input.spec.mac_address.is_some()
+        || input.spec.bridge.as_ref().is_some_and(|bridge| bridge != &state.config.network_bridge)
+    {
+        auth.require("vms:network:write")?;
+    }
     let idempotency_key = idempotency_key(&headers)?;
     let request_fingerprint = create_vm_request_fingerprint(&input)?;
     if let Some(response) =
@@ -658,6 +710,10 @@ pub async fn create_vm(
     {
         return Ok(response);
     }
+    if input.spec.tap_name.is_some() {
+        return Err(AppError::Validation("host TAPs are allocated by the hypervisor".into()));
+    }
+    super::interfaces::protect_metadata(None, &mut input.spec.metadata)?;
     apply_vm_defaults(&state, &mut input)?;
     let builtin_routeros = input
         .spec
@@ -707,6 +763,17 @@ pub async fn create_vm(
         None
     };
     let mut request = build_create_request(&state, &input.spec, input.start)?;
+    request.hardware = input.hardware.clone();
+    request.interfaces = input.interfaces.clone();
+    crate::hypervisor::validate_create_request(&request)?;
+    if request.hardware != Default::default() {
+        let capabilities = state.hypervisor.hardware_capabilities().await?;
+        request.hardware.validate(&request, &capabilities)?;
+    }
+    state.hypervisor.validate_interfaces(&request).await?;
+    if let Some(plan) = &input.provisioning {
+        plan.validate_create(&state, &input.spec, &request.image, request.hardware.guest_agent)?;
+    }
     let manual_install = request.image.is_manual_installer();
     if manual_install && input.password.is_some() {
         return Err(AppError::Validation(
@@ -739,6 +806,7 @@ pub async fn create_vm(
     {
         return Ok(response);
     }
+    super::operations::require_open(&state.db)?;
     if let Some(existing) = state.db.get_vm(&input.spec.name)? {
         let guidance = if existing.state == crate::models::VmState::Error {
             "delete the failed VM record before retrying"
@@ -762,6 +830,13 @@ pub async fn create_vm(
     // request cancellation from stranding a half-published reservation. Every
     // fallible related write is folded into one cleanup path.
     let publish_result = (|| -> AppResult<crate::models::Job> {
+        super::interfaces::reserve(&state, &vm.id, &request)?;
+        if let Some(plan) = &input.provisioning {
+            plan.stage(&state, &vm.id)?;
+        }
+        if let Some(app) = &input.application {
+            super::applications::queue_creation(&state, &auth, &vm, &request, app)?;
+        }
         if let Some(install) = guest_tools_install {
             let secret = crate::services::guest_tools::new_secret();
             state.db.configure_vm_guest_tools(
@@ -820,6 +895,10 @@ pub async fn create_vm(
         json!({
             "name": vm.name,
             "job_id": job.id,
+            "provisioning_requested": input.provisioning.is_some(),
+            "application_requested": input.application.is_some(),
+            "advanced_hardware": input.hardware != Default::default(),
+            "advanced_interfaces": input.interfaces != Default::default(),
         }),
     );
     let mut response = (
@@ -884,7 +963,7 @@ pub async fn patch_vm(
     Extension(auth): Extension<AuthContext>,
     Path(id): Path<String>,
     headers: HeaderMap,
-    Json(input): Json<VmUpdateBody>,
+    Json(mut input): Json<VmUpdateBody>,
 ) -> AppResult<Response> {
     let resource_change = input.vcpus.is_some()
         || input.memory_mib.is_some()
@@ -907,11 +986,18 @@ pub async fn patch_vm(
     }
     let idempotency_key = idempotency_key(&headers)?;
     let current = required_vm(&state, &id)?;
+    if input.autostart == Some(true)
+        && !crate::hypervisor::nics::private_bindings(&state.db, &current.id)?.is_empty()
+    {
+        return Err(AppError::Conflict("private NICs require Vexa-managed firewall setup before start".into()));
+    }
     let resize = ResizeVmRequest {
         vcpus: input.vcpus,
         memory_mib: input.memory_mib,
         disk_gib: input.disk_gib,
-        network_limit_mbps: input.network_limit_mbps,
+        // Legacy forms echo the port speed on every edit. Only an explicit
+        // change should replace per-direction limits with a symmetric rate.
+        network_limit_mbps: input.network_limit_mbps.filter(|limit| *limit != current.network_limit_mbps),
     };
     if resize.disk_gib.is_some_and(|disk| disk < current.disk_gib) {
         return Err(AppError::Validation("VM disks cannot be shrunk".into()));
@@ -921,6 +1007,9 @@ pub async fn patch_vm(
     }
     if input.metadata.as_ref().is_some_and(|value| !value.is_object()) {
         return Err(AppError::Validation("VM metadata must be a JSON object".into()));
+    }
+    if let Some(metadata) = input.metadata.as_mut() {
+        super::interfaces::protect_metadata(Some(&current.metadata), metadata)?;
     }
     let requested_hostname = input.hostname.clone();
     if let Some(hostname) = requested_hostname.as_deref() {
@@ -936,12 +1025,9 @@ pub async fn patch_vm(
         || resize.network_limit_mbps.is_some()
     {
         crate::hypervisor::validate_resize_request(&resize)?;
+        validate_resize_capacity(&state, &current, &resize).await?;
     }
-    let traffic_limit_changed = input.traffic_limit_bytes.is_some();
-    if let Some(limit) = input.traffic_limit_bytes.as_ref() {
-        crate::services::traffic::validate_limit(&state, *limit)?;
-    }
-    let patch = VmPatch {
+    let mut patch = VmPatch {
         hostname: input.hostname,
         description: input.description,
         traffic_limit_bytes: input.traffic_limit_bytes,
@@ -950,13 +1036,21 @@ pub async fn patch_vm(
         metadata: input.metadata,
         ..VmPatch::default()
     };
-    let vm = if traffic_limit_changed {
+    let vm = if let Some(limit) = input.traffic_limit_bytes {
         let _traffic_guard = state.traffic_lock.lock().await;
-        let vm = state.db.patch_vm(&id, &patch)?;
+        let previous = required_vm(&state, &id)?.traffic_limit_bytes;
+        if previous.unwrap_or(0) == limit.unwrap_or(0) {
+            // Legacy clients may send the whole form back, including a
+            // grandfathered unlimited allowance. Keep its exact representation.
+            patch.traffic_limit_bytes = None;
+        } else {
+            crate::services::traffic::validate_limit(&state, limit)?;
+        }
+        let vm = super::media::patch_vm(&state, &auth, &current, &patch).await?;
         crate::services::traffic::reconcile_vm_locked(&state, &vm.id, false).await?;
         vm
     } else {
-        state.db.patch_vm(&id, &patch)?
+        super::media::patch_vm(&state, &auth, &current, &patch).await?
     };
     let operation = if resize.vcpus.is_some()
         || resize.memory_mib.is_some()
@@ -1208,6 +1302,7 @@ pub async fn vm_action(
         ));
     }
     let action = parse_power_action(&action)?;
+    super::operations::require_power(&state.db, action)?;
     let job = enqueue(
         &state,
         &auth,
@@ -1257,6 +1352,7 @@ pub async fn reinstall_vm(
     Json(input): Json<ReinstallBody>,
 ) -> AppResult<Response> {
     auth.require("vms:reinstall")?;
+    super::operations::require_open(&state.db)?;
     let vm = required_vm(&state, &id)?;
     let idempotency_key = idempotency_key(&headers)?;
     let replacement_disk_gib = input.disk_gib.unwrap_or(vm.disk_gib);
@@ -2271,7 +2367,20 @@ pub async fn patch_ip_address(
         .ok_or_else(|| AppError::NotFound("IP address".into()))?;
     let resolved_address = current.address.clone();
     let previous_vm_id = current.assigned_vm_id.clone();
-    let record = if let Some(vm_id) = input.vm_id.as_deref() {
+    let record = if let Some(expected) = input.expected_status {
+        let status = input.status.ok_or_else(|| AppError::Validation("status is required".into()))?;
+        if input.vm_id.is_some() || input.primary {
+            return Err(AppError::Validation(
+                "expected_status applies only to reserving or releasing unassigned addresses".into(),
+            ));
+        }
+        if current.status != expected || previous_vm_id.is_some() {
+            return Err(AppError::Conflict(
+                "the address changed. Refresh the inventory before retrying.".into(),
+            ));
+        }
+        state.db.change_ip_reservation(&resolved_address, expected, status)?
+    } else if let Some(vm_id) = input.vm_id.as_deref() {
         state.db.assign_ip(&resolved_address, vm_id, input.primary)?
     } else if input.status == Some(IpStatus::Free) {
         let existing = state.db.list_ip_addresses(None, None, None)?;
@@ -2446,6 +2555,7 @@ pub async fn compatibility_set_ip(
         Path(input.address),
         Json(IpAddressPatch {
             status: input.status,
+            expected_status: None,
             vm_id: input.vm_id,
             primary: input.primary,
         }),
@@ -2464,7 +2574,7 @@ pub async fn list_isos(
         .into_iter()
         .map(|image| admin_iso_value(&state.config, image))
         .collect::<AppResult<Vec<_>>>()?;
-    Ok(Json(json!({ "items": items })).into_response())
+    Ok(Json(json!({ "items": items, "templates": image_templates::list()? })).into_response())
 }
 
 fn admin_iso_value(config: &crate::config::Config, image: IsoImage) -> AppResult<Value> {
@@ -2556,7 +2666,7 @@ pub async fn create_iso(
             _ => return Err(AppError::Validation("provisioning mode is invalid".into())),
         }
     };
-    let image = state.db.upsert_iso(&IsoImage {
+    let mut image = IsoImage {
         id: input.id.unwrap_or_default(),
         slug: input.slug,
         name: input.name,
@@ -2575,7 +2685,10 @@ pub async fn create_iso(
         metadata: input.metadata,
         created_at: now,
         updated_at: now,
-    })?;
+    };
+    let expected = image.checksum_sha256.clone();
+    input.template.apply(&state, &auth, &mut image, expected.as_deref())?;
+    let image = state.db.upsert_iso(&image)?;
     audit(
         &state,
         &auth,
@@ -2715,7 +2828,7 @@ fn clear_stale_image_verification(
     clear_image_verification_metadata(metadata);
 }
 
-fn acquire_iso_operation(
+pub(super) fn acquire_iso_operation(
     state: &AppState,
     id_or_slug: &str,
 ) -> AppResult<(iso_download::ImageOperationGuard, IsoImage)> {
@@ -2837,7 +2950,7 @@ pub async fn verify_iso(
     Ok(Json(json!({ "image": image, "sha256": checksum, "size_bytes": size })).into_response())
 }
 
-fn verify_local_image(path: &std::path::Path) -> AppResult<(u64, String)> {
+pub(crate) fn verify_local_image(path: &std::path::Path) -> AppResult<(u64, String)> {
     let mut file = std::fs::File::open(path)?;
     let mut digest = Sha256::new();
     let mut size = 0_u64;
@@ -3000,7 +3113,7 @@ pub async fn upload_iso(
     let now = Utc::now().timestamp();
     let partial_path = path.with_extension("part");
     tokio::fs::rename(&partial_path, &path).await?;
-    let image_record = IsoImage {
+    let mut image_record = IsoImage {
         id: String::new(),
         slug,
         name: display_name,
@@ -3033,6 +3146,17 @@ pub async fn upload_iso(
         created_at: now,
         updated_at: now,
     };
+    let template = image_templates::Selection {
+        template_id: fields.get("template_id").cloned(),
+        driver_image_id: fields.get("driver_image_id").cloned(),
+        windows_image_index: fields.get("windows_image_index")
+            .filter(|value| !value.is_empty())
+            .map(|value| value.parse::<u32>().map_err(|_| AppError::Validation("invalid Windows image index".into())))
+            .transpose()?,
+    };
+    template.apply(&state, &auth, &mut image_record, fields.get("sha256").map(String::as_str))?;
+    image_record.metadata["source"] = json!("upload");
+    image_record.metadata["verified_at"] = json!(now);
     let image = state.db.upsert_iso(&image_record)?;
     cleanup.retain();
     audit(
@@ -3373,7 +3497,9 @@ pub async fn update_settings(
                 .get("default_traffic_quota_bytes")
                 .and_then(Value::as_u64)
                 .filter(|limit| *limit > 0);
-            if !unlimited && default_quota.is_none() {
+            if !unlimited && default_quota.is_none()
+                && (previous_unlimited || patch_object.contains_key("default_traffic_quota_bytes"))
+            {
                 return Err(AppError::Validation(
                     "a positive default traffic quota is required while unlimited traffic is disabled".into(),
                 ));
@@ -3571,7 +3697,7 @@ fn validate_setting_section(section: &str, value: &Value) -> AppResult<()> {
                 "network.default_port_limit_mbps",
             )?;
             if let Some(quota) = object.get("default_traffic_quota_bytes") {
-                if !quota.is_null() && quota.as_u64().is_none() {
+                if !quota.is_null() && !quota.as_u64().is_some_and(|value| value <= i64::MAX as u64) {
                     return Err(AppError::Validation(
                         "network.default_traffic_quota_bytes must be a non-negative integer or null".into(),
                     ));
@@ -4456,6 +4582,8 @@ fn build_create_request(state: &AppState, spec: &NewVm, start: bool) -> AppResul
         Firmware::Bios
     };
     let request = CreateVmRequest {
+        hardware: Default::default(),
+        interfaces: Default::default(),
         name: spec.name.clone(),
         vcpus: spec.vcpus,
         memory_mib: spec.memory_mib,
@@ -4575,6 +4703,48 @@ async fn validate_create_capacity(state: &AppState, spec: &NewVm, start: bool) -
     Ok(spec.memory_mib)
 }
 
+pub(crate) async fn validate_resize_capacity(
+    state: &AppState, current: &Vm, request: &ResizeVmRequest,
+) -> AppResult<()> {
+    if state.config.hypervisor_mode == crate::config::HypervisorMode::Mock {
+        return Ok(());
+    }
+    let cpu_delta = request.vcpus.unwrap_or(current.vcpus).saturating_sub(current.vcpus);
+    let ram_delta = request.memory_mib.unwrap_or(current.memory_mib).saturating_sub(current.memory_mib);
+    let disk_delta = request.disk_gib.unwrap_or(current.disk_gib).saturating_sub(current.disk_gib);
+    if (cpu_delta, ram_delta, disk_delta) == (0, 0, 0) {
+        return Ok(());
+    }
+    let vms = state.db.list_vms()?;
+    let host = state.host_info.read().await.clone();
+    let scheduled = vms.iter().filter(|vm| vm.id == current.id || vm.state != crate::models::VmState::Error);
+    let available = compute_capacity(
+        u64::from(host.cpu.logical_cores),
+        host.memory.total_bytes,
+        scheduled.clone().fold(0u64, |n, vm| n.saturating_add(u64::from(vm.vcpus))),
+        scheduled.fold(0u64, |n, vm| n.saturating_add(vm.memory_mib.saturating_mul(MIB_BYTES))),
+        capacity_policy(state)?,
+    );
+    if u64::from(cpu_delta) > available.available_vcpus
+        || ram_delta.saturating_mul(MIB_BYTES) > available.available_memory_bytes
+    {
+        return Err(AppError::Validation("resize exceeds node CPU or memory capacity".into()));
+    }
+    if disk_delta > 0 {
+        let sample = state.host_detector.sample().await?;
+        let storage = sample.filesystems.iter()
+            .filter(|fs| state.config.vm_storage.starts_with(&fs.mount_point))
+            .max_by_key(|fs| fs.mount_point.len())
+            .ok_or_else(|| AppError::Validation("could not determine VM storage space".into()))?;
+        let free = storage.available_bytes.saturating_sub(HOST_DISK_RESERVE_BYTES)
+            .saturating_sub(pending_create_disk_reservations(&vms));
+        if disk_delta.saturating_mul(GIB_BYTES) > free {
+            return Err(AppError::Validation("disk growth exceeds available VM storage".into()));
+        }
+    }
+    Ok(())
+}
+
 fn capacity_policy(state: &AppState) -> AppResult<CapacityPolicy> {
     let cpu_overcommit_ratio = state
         .setting_f64("general", "cpu_overcommit_ratio")?
@@ -4647,16 +4817,8 @@ fn apply_vm_defaults(state: &AppState, input: &mut CreateVmBody) -> AppResult<()
     if input.spec.network_limit_mbps.is_none() {
         input.spec.network_limit_mbps = state.setting_u64("network", "default_port_limit_mbps")?;
     }
-    if input.spec.traffic_limit_bytes.is_none() {
-        input.spec.traffic_limit_bytes = state.setting_u64("network", "default_traffic_quota_bytes")?;
-    }
-    if input.spec.traffic_limit_bytes.filter(|limit| *limit > 0).is_none() {
-        if crate::services::traffic::unlimited_allowed(state)? {
-            input.spec.traffic_limit_bytes = None;
-        } else {
-            input.spec.traffic_limit_bytes = Some(crate::services::traffic::enforced_default_limit(state)?);
-        }
-    }
+    input.spec.traffic_limit_bytes =
+        crate::services::traffic::create_limit(state, input.spec.traffic_limit_bytes)?;
     if input.spec.bridge.is_none() {
         input.spec.bridge = state
             .setting("network", "default_bridge")?
@@ -4713,7 +4875,7 @@ pub(super) fn guest_administrator_default(os_family: &str) -> &'static str {
 /// same Idempotency-Key replayable without persisting a password verifier that
 /// could be attacked offline.
 fn create_vm_request_fingerprint(input: &CreateVmBody) -> AppResult<String> {
-    let value = json!({
+    let mut value = json!({
         "spec": &input.spec,
         "ip_addresses": &input.ip_addresses,
         "dns_servers": &input.dns_servers,
@@ -4725,6 +4887,19 @@ fn create_vm_request_fingerprint(input: &CreateVmBody) -> AppResult<String> {
             .as_deref()
             .is_some_and(|password| !password.trim().is_empty()),
     });
+    // Keep the pre-upgrade fingerprint for requests without advanced options.
+    if input.hardware != Default::default() {
+        value["hardware"] = json!(&input.hardware);
+    }
+    if input.interfaces != Default::default() {
+        value["interfaces"] = json!(&input.interfaces);
+    }
+    if let Some(plan) = &input.provisioning {
+        value["provisioning"] = json!(plan);
+    }
+    if let Some(app) = &input.application {
+        value["application"] = json!(app);
+    }
     let encoded = serde_json::to_vec(&value)
         .map_err(|error| AppError::Internal(format!("could not fingerprint VM create request: {error}")))?;
     Ok(format!("{:x}", Sha256::digest(encoded)))
@@ -4855,6 +5030,9 @@ pub(super) fn cleanup_uncommitted_guest_tools_stage(
 }
 
 pub(super) fn vm_image_from_iso(image: IsoImage) -> AppResult<VmImage> {
+    if image.os_family.eq_ignore_ascii_case("virtio-win") {
+        return Err(AppError::Validation("VirtIO driver media cannot be used as an operating system".into()));
+    }
     if !iso_is_ready(&image) {
         return Err(AppError::Conflict(
             "selected image is disabled, missing, or has not passed verification".into(),
@@ -4919,6 +5097,8 @@ pub(super) fn vm_image_from_iso(image: IsoImage) -> AppResult<VmImage> {
         return Ok(VmImage::UnattendedWindowsIso {
             path,
             driver_iso,
+            driver_sha256: image.metadata.get("virtio_driver_sha256")
+                .and_then(Value::as_str).map(iso_download::validate_sha256).transpose()?,
             image_index,
             driver_version,
         });
@@ -5434,7 +5614,7 @@ fn safe_upload_name(value: &str) -> AppResult<String> {
     Ok(name.to_owned())
 }
 
-fn validate_local_image_path(state: &AppState, value: &str) -> AppResult<()> {
+pub(crate) fn validate_local_image_path(state: &AppState, value: &str) -> AppResult<()> {
     let path = PathBuf::from(value);
     if !path.is_absolute() {
         return Err(AppError::Validation("local image path must be absolute".into()));

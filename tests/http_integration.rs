@@ -74,7 +74,12 @@ struct Fixture {
 
 impl Fixture {
     async fn new() -> Self {
-        let root = tempfile::tempdir().expect("create test directory");
+        let fixture = Self::open(tempfile::tempdir().expect("create test directory")).await;
+        background::spawn(fixture.state.clone());
+        fixture
+    }
+
+    async fn open(root: TempDir) -> Self {
         let iso_dir = root.path().join("isos");
         let config = Config {
             bind: "127.0.0.1:18080".parse().unwrap(),
@@ -104,7 +109,6 @@ impl Fixture {
         .expect("valid test config");
         std::fs::create_dir_all(&config.vm_storage).expect("create mock VM storage");
         let (app, state) = vexa_vm::build(config).await.expect("initialize test app");
-        background::spawn(state.clone());
         Self {
             _root: root,
             app,
@@ -382,6 +386,146 @@ fn operation_id(value: &Value) -> String {
         .to_owned()
 }
 
+#[tokio::test]
+async fn template_imports_pin_sources_and_use_only_verified_driver_media() {
+    let fixture = Fixture::open(tempfile::tempdir().unwrap()).await;
+    let session = fixture.login().await;
+    let catalog = fixture.admin_get(&session, "/api/v1/isos").await;
+    catalog.assert_status(StatusCode::OK);
+    let templates = catalog.json()["templates"].as_array().unwrap().clone();
+    let ubuntu = templates.iter().find(|item| item["os_family"] == "ubuntu").unwrap();
+    let bad = fixture.admin_json(&session, Method::POST, "/api/v1/isos", json!({
+        "slug": "bad-pin", "name": "Invalid pin", "os_family": "ubuntu",
+        "template_id": ubuntu["id"], "source_url": ubuntu["url"], "sha256": "0".repeat(64)
+    })).await;
+    bad.assert_status(StatusCode::BAD_REQUEST);
+    let driver_path = fixture.iso_dir.join("driver.iso");
+    let windows_path = fixture.iso_dir.join("windows.iso");
+    std::fs::write(&driver_path, b"driver bytes").unwrap();
+    std::fs::write(&windows_path, b"Windows bytes").unwrap();
+    let digest = format!("{:x}", Sha256::digest(b"driver bytes"));
+    let driver = fixture.admin_json(&session, Method::POST, "/api/v1/isos", json!({
+        "slug": "driver", "name": "VirtIO", "os_family": "virtio-win",
+        "template_id": "virtio-win", "local_path": driver_path, "sha256": digest
+    })).await;
+    driver.assert_status(StatusCode::CREATED);
+    let id = driver.json()["image"]["id"].as_str().unwrap().to_owned();
+    let install = json!({
+        "slug": "windows", "name": "Windows", "os_family": "windows",
+        "template_id": "windows-11", "local_path": windows_path, "windows_image_index": 4,
+        "sha256": format!("{:x}", Sha256::digest(b"Windows bytes")),
+        "driver_image_id": id, "metadata": {"virtio_driver_iso": "/untrusted.iso"}
+    });
+    fixture.admin_json(&session, Method::POST, "/api/v1/isos", install.clone()).await
+        .assert_status(StatusCode::BAD_REQUEST);
+    fixture.admin_json(&session, Method::POST, &format!("/api/v1/isos/{id}/verify"), json!({})).await
+        .assert_status(StatusCode::OK);
+    let accepted = fixture.admin_json(&session, Method::POST, "/api/v1/isos", install).await;
+    accepted.assert_status(StatusCode::CREATED);
+    let image = accepted.json()["image"].clone();
+    assert_eq!(image["install_mode"], "automatic");
+    assert_eq!(image["metadata"]["virtio_driver_iso"], json!(driver_path));
+    assert_eq!(image["metadata"]["virtio_driver_sha256"], digest);
+    assert_eq!(image["metadata"]["windows_image_index"], 4);
+    assert!(image["metadata"]["verified_at"].is_null());
+}
+
+#[tokio::test]
+async fn legacy_traffic_contracts_survive_upgrade_restarts_and_default_changes() {
+    let root = tempfile::tempdir().unwrap();
+    // Version 1 predates traffic enforcement, the policy flag and all modern
+    // profile tables. Include a real 1 TiB allowance: it must not be guessed
+    // to be a side effect of the old automatic rewrite.
+    let contracts = [
+        ("legacy-null", None, 2_300_000_000_000_i64),
+        ("legacy-zero", Some(0_i64), 1_500_000_000_000),
+        ("legacy-small", Some(2_000_000_001), 1_999_999_999),
+        ("legacy-tib", Some(1_099_511_627_776), 789),
+    ];
+    {
+        let db = rusqlite::Connection::open(root.path().join("vexa.db")).unwrap();
+        db.execute_batch(include_str!("../migrations/0001_init.sql")).unwrap();
+        db.execute(
+            "INSERT INTO settings(key, value_json, updated_at) VALUES ('network', ?1, 50)",
+            [json!({"default_bridge":"br-legacy", "default_traffic_quota_bytes":null}).to_string()],
+        )
+        .unwrap();
+        for (id, limit, used) in contracts {
+            db.execute(
+                "INSERT INTO vms(id, name, hostname, state, vcpus, memory_mib, disk_gib,
+                    traffic_limit_bytes, traffic_used_bytes, created_at, updated_at)
+                 VALUES (?1, ?1, ?1, 'stopped', 1, 512, 5, ?2, ?3, 50, 50)",
+                rusqlite::params![id, limit, used],
+            )
+            .unwrap();
+        }
+    }
+    let fixture = Fixture::open(root).await;
+    let admin = fixture.login().await;
+    let state = &fixture.state;
+    assert_eq!(state.setting("network", "default_bridge").unwrap(), Some(json!("br-legacy")));
+    assert_eq!(state.setting("network", "default_traffic_quota_bytes").unwrap(), Some(Value::Null));
+    assert!(!traffic::unlimited_allowed(state).unwrap());
+    assert!(traffic::create_limit(state, None).is_err());
+    assert!(traffic::create_limit(state, Some(0)).is_err());
+    assert_eq!(traffic::create_limit(state, Some(17)).unwrap(), Some(17));
+    for (id, limit, used) in contracts {
+        let status = traffic::reconcile_vm(state, id, true).await.unwrap();
+        assert_eq!(status.unlimited, limit.unwrap_or(0) == 0);
+        assert_eq!(status.used_bytes, used as u64);
+        assert!(!status.network_blocked);
+        assert_eq!(state.db.get_vm(id).unwrap().unwrap().updated_at, 50);
+    }
+    fixture
+        .admin_json(&admin, Method::PATCH, "/api/v1/vms/legacy-null",
+            json!({"description":"edited", "traffic_limit_bytes":0}))
+        .await
+        .assert_status(StatusCode::OK);
+    fixture
+        .admin_json(&admin, Method::PATCH, "/api/v1/vms/legacy-zero",
+            json!({"description":"edited"}))
+        .await
+        .assert_status(StatusCode::OK);
+    for value in [Value::Null, json!(0)] {
+        fixture
+            .admin_json(&admin, Method::PATCH, "/api/v1/vms/legacy-small",
+                json!({"traffic_limit_bytes":value}))
+            .await
+            .assert_status(StatusCode::FORBIDDEN);
+        fixture
+            .admin_json(&admin, Method::POST, "/api/v1/vms",
+                json!({"name":"new-guest", "hostname":"new-guest", "os_family":"linux",
+                       "vcpus":1, "memory_mib":512, "disk_gib":5, "firmware":"bios",
+                       "traffic_limit_bytes":value}))
+            .await
+            .assert_status(StatusCode::FORBIDDEN);
+    }
+    for allowed in [true, false] {
+        fixture
+            .admin_json(
+                &admin, Method::PATCH, "/api/v1/settings",
+                json!({"network":{"allow_unlimited_traffic":allowed, "default_traffic_quota_bytes":98765}}),
+            )
+            .await
+            .assert_status(StatusCode::OK);
+        assert_eq!(traffic::create_limit(state, None).unwrap(), Some(98765));
+        assert_eq!(traffic::create_limit(state, Some(0)).is_ok(), allowed);
+        traffic::reconcile_all(state, false).await.unwrap();
+    }
+    let Fixture { _root: root, app, state, .. } = fixture;
+    drop((app, state));
+    let reopened = Fixture::open(root).await;
+    traffic::reconcile_all(&reopened.state, true).await.unwrap();
+    assert_eq!(reopened.state.db.list_vms().unwrap().len(), contracts.len());
+    assert_eq!(traffic::create_limit(&reopened.state, None).unwrap(), Some(98765));
+    for (id, limit, used) in contracts {
+        let vm = reopened.state.db.get_vm(id).unwrap().unwrap();
+        assert_eq!(vm.id, id);
+        assert_eq!(vm.traffic_limit_bytes, limit.map(|n| n as u64));
+        assert_eq!(vm.traffic_used_bytes, used as u64);
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn complete_http_management_and_customer_lifecycle() {
     let fixture = Fixture::new().await;
@@ -422,6 +566,7 @@ async fn complete_http_management_and_customer_lifecycle() {
         "/vms/create",
         "/network",
         "/isos",
+        "/applications",
         "/settings",
         "/docs",
     ] {
@@ -430,6 +575,19 @@ async fn complete_http_management_and_customer_lifecycle() {
             .await
             .assert_status(StatusCode::OK);
     }
+    for path in [
+        "/api/v1/hardware/capabilities", "/api/v1/network/interface-options", "/api/v1/vm-tags",
+        "/api/v1/provisioning/templates", "/api/v1/applications", "/api/v1/alerts",
+        "/api/v1/host/maintenance",
+    ] {
+        fixture.get(path).await.assert_status(StatusCode::UNAUTHORIZED);
+        fixture.admin_get(&admin, path).await.assert_status(StatusCode::OK);
+    }
+    // Browser-only writes cannot be reached with a cookie alone.
+    fixture.raw(Method::PUT, "/api/v1/host/maintenance",
+        br#"{"enabled":true,"reason":"test"}"#.to_vec(), Some("application/json"),
+        &[("cookie", &admin.cookie)]).await.assert_status(StatusCode::FORBIDDEN);
+
     // MCP onboarding is an authenticated download/configuration surface, not a public listener.
     for path in ["/api/v1/mcp/setup", "/api/v1/mcp/client", "/api/v1/mcp/documentation"] {
         fixture.get(path).await.assert_status(StatusCode::UNAUTHORIZED);
@@ -867,6 +1025,18 @@ async fn complete_http_management_and_customer_lifecycle() {
     let created_json = created.json();
     let vm_id = created_json["vm"]["id"].as_str().unwrap().to_owned();
     fixture.wait_for_job(&api_key, &operation_id(&created_json)).await;
+    // Optional creation profiles participate in the idempotency binding.
+    let mut changed = create_body.clone();
+    changed["interfaces"] = json!({"model":"virtio", "queues":2});
+    fixture.bearer_json_with_headers(
+        &api_key, Method::POST, "/api/v1/vms", changed,
+        &[("idempotency-key","integration-create-0001")],
+    ).await.assert_status(StatusCode::CONFLICT);
+    for suffix in ["annotations", "interfaces", "media", "applications", "backups", "provisioning"] {
+        let path = format!("/api/v1/vms/{vm_id}/{suffix}");
+        fixture.get(&path).await.assert_status(StatusCode::UNAUTHORIZED);
+        fixture.admin_get(&admin, &path).await.assert_status(StatusCode::OK);
+    }
     // Recovery and direct console access never inherit the legacy vms:write grant.
     let support_key = fixture.admin_json(&admin, Method::POST, "/api/v1/api-keys",
         json!({"name":"legacy-writer", "permissions":["vms:write"], "ip_allowlist":[]})).await;
@@ -917,6 +1087,34 @@ async fn complete_http_management_and_customer_lifecycle() {
     vm.assert_status(StatusCode::OK);
     assert_eq!(vm.json()["vm"]["state"], "running");
     assert_eq!(vm.json()["vm"]["addresses"].as_array().unwrap().len(), 2);
+
+    // Optical media uses catalog IDs. No API response needs to expose host paths.
+    let media_path = format!("/api/v1/vms/{vm_id}/media");
+    let media = fixture.bearer_get(&api_key, &media_path).await;
+    media.assert_status(StatusCode::OK);
+    assert!(!media.text().contains("local_path"));
+    let media = media.json();
+    assert_eq!(media["name"], vm_name);
+    assert_eq!(media["autostart"], true);
+    let images = media["images"].as_array().unwrap();
+    assert!(images.iter().any(|image| image["id"] == uploaded_iso_id));
+    assert!(images.iter().all(|image| image["id"] != local_iso_id));
+    let mount_iso = json!({"target":"sde", "image_id":uploaded_iso_id,
+                           "expected_image_id":null, "confirmation":vm_name});
+    fixture
+        .raw(
+            Method::PUT,
+            &media_path,
+            serde_json::to_vec(&mount_iso).unwrap(),
+            Some("application/json"),
+            &[(COOKIE.as_str(), &admin.cookie)],
+        )
+        .await
+        .assert_status(StatusCode::FORBIDDEN);
+    let change_media = |body| fixture.bearer_json(&api_key, Method::PUT, &media_path, body);
+    fixture.bearer_json(&support_key, Method::PUT, &media_path, mount_iso.clone())
+        .await.assert_status(StatusCode::FORBIDDEN);
+    change_media(mount_iso.clone()).await.assert_status(StatusCode::CONFLICT);
 
     // Address assignment/release outside the VM's primary addresses.
     let address_list = fixture
@@ -1002,6 +1200,8 @@ async fn complete_http_management_and_customer_lifecycle() {
     assert_eq!(resized_vm["vm"]["vcpus"], 3);
     assert_eq!(resized_vm["vm"]["memory_mib"], 1024);
     assert_eq!(resized_vm["vm"]["disk_gib"], 12);
+    assert_eq!(resized_vm["vm"]["autostart"], false);
+    assert!(!fixture.state.hypervisor.get_vm(vm_name).await.unwrap().autostart);
     let stopped = fixture
         .bearer_empty(
             &api_key,
@@ -1019,6 +1219,46 @@ async fn complete_http_management_and_customer_lifecycle() {
             .json()["vm"]["state"],
         "stopped"
     );
+    let media = fixture.bearer_get(&api_key, &media_path).await.json();
+    assert_eq!(media["autostart"], false);
+    assert_eq!(media["can_change"], true);
+    let drive = |media: &Value, target: &str| {
+        media["drives"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["target"] == target)
+            .expect("available optical drive")
+            .clone()
+    };
+    for target in ["sde", "sdf"] {
+        let empty = drive(&media, target);
+        assert_eq!(empty["image_id"], Value::Null);
+        assert_eq!(empty["protected"], false);
+    }
+    for (field, value, status) in [
+        ("target", "vda", StatusCode::BAD_REQUEST),
+        ("confirmation", "wrong-vm", StatusCode::BAD_REQUEST),
+        ("image_id", local_iso_id.as_str(), StatusCode::CONFLICT),
+    ] {
+        let mut invalid = mount_iso.clone();
+        invalid[field] = json!(value);
+        change_media(invalid).await.assert_status(status);
+    }
+    fixture
+        .admin_json(&admin, Method::PUT, &media_path, mount_iso.clone())
+        .await
+        .assert_status(StatusCode::OK);
+    // A stale tab expects an empty tray and cannot replace the current selection.
+    change_media(mount_iso).await.assert_status(StatusCode::CONFLICT);
+    let mounted = fixture.bearer_get(&api_key, &media_path).await.json();
+    assert_eq!(drive(&mounted, "sde")["image_id"], uploaded_iso_id);
+    assert_eq!(drive(&mounted, "sdf")["image_id"], Value::Null);
+    let eject = json!({"target":"sde", "image_id":null,
+                       "expected_image_id":uploaded_iso_id, "confirmation":vm_name});
+    change_media(eject).await.assert_status(StatusCode::OK);
+    let ejected = fixture.bearer_get(&api_key, &media_path).await.json();
+    assert_eq!(drive(&ejected, "sde")["image_id"], Value::Null);
     let started = fixture
         .bearer_empty(
             &api_key,

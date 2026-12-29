@@ -281,7 +281,7 @@ async fn fetch_with_safe_redirects(mut url: Url) -> AppResult<(Response, Url)> {
     Err(AppError::Internal("remote image redirect handling failed".into()))
 }
 
-async fn resolve_public_targets(url: &Url) -> AppResult<Vec<SocketAddr>> {
+pub(super) async fn resolve_public_targets(url: &Url) -> AppResult<Vec<SocketAddr>> {
     let port = url
         .port_or_known_default()
         .ok_or_else(|| AppError::Validation("remote image URL has no usable port".into()))?;
