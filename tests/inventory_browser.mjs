@@ -87,7 +87,7 @@ try {
   await rows.first().waitFor();
   await checkWidth();
   await capture("inventory");
-  const nav = page.locator("[data-refresh-vms]");
+  const nav = page.getByRole("button", {name:"Refresh", exact:true});
   await page.setViewportSize({ width: 1024, height: 780 });
   await checkWidth();
   assert(await nav.isVisible());

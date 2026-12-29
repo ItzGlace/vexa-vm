@@ -3,7 +3,7 @@ pub mod applications;
 pub mod interfaces;
 pub mod media;
 pub mod operations;
-use crate::services::{alerts, backups, provisioning};
+use crate::services::{alerts, backups, provisioning, startup};
 pub mod auth;
 pub mod pages;
 pub mod mcp;
@@ -50,6 +50,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         ));
 
     let protected_api = Router::new()
+        .route("/vms/:id/startup", get(startup::get).put(startup::set))
         .route("/alerts", get(alerts::list).put(alerts::configure))
         .route("/vms/:id/backups", get(backups::list).put(backups::schedule).post(backups::create))
         .route("/vms/:id/backups/:backup/verify", post(backups::verify))

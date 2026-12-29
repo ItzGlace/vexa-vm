@@ -51,7 +51,7 @@ try {
   const page = await browser.newPage({viewport:{width:1440,height:960}, colorScheme:"light"});
   page.setDefaultTimeout(10000);
   const errors = [];
-  page.on("pageerror", e => errors.push(e.message));
+  page.on("pageerror", e => errors.push(new URL(page.url()).pathname + " " + e.message));
   page.on("response", r => {
     if (r.status() >= 400) errors.push(r.status() + " " + new URL(r.url()).pathname);
   });
@@ -81,10 +81,14 @@ try {
     }
     return id;
   });
-  await page.waitForFunction(async () => {
-    const {vms} = await window.VexaPanel.api("/api/v1/vms");
-    return vms?.length === 5 && vms.every(vm => vm.state !== "creating" && vm.state !== "error");
-  }, null, {timeout:30000, polling:500});
+  for (let attempt = 0; ; attempt++) {
+    const {items} = await page.evaluate(() => window.VexaPanel.api("/api/v1/vms"));
+    assert.equal(items.length, 5);
+    assert(!items.some(vm => vm.state === "error"), "mock create job failed");
+    if (items.every(vm => vm.state !== "creating")) break;
+    assert(attempt < 60, "timed out waiting for VM creation jobs");
+    await delay(500);
+  }
   const routes = {overview:"/overall", machines:"/vms", create:"/vms/create", detail:"/vms/" + id,
     network:"/network", images:"/isos", applications:"/applications", activity:"/logs", settings:"/settings", docs:"/docs"};
   for (const layout of ["desktop","mobile"]) {
@@ -101,7 +105,9 @@ try {
       if (name === "settings") {
         await page.click('[data-settings-tab="mcp"]');
         await page.locator('[data-settings-panel="mcp"]').waitFor({state:"visible"});
-        await page.waitForFunction(() => document.querySelector("#mcp-config")?.textContent.includes("vexa"));
+        await page.waitForFunction(() => document.querySelector("#mcp-bridge-version")?.textContent.includes("stdio"));
+        await page.fill("#mcp-script-path", "/opt/tools/vexa_mcp.py");
+        await page.waitForFunction(() => document.querySelector("#mcp-config")?.textContent.includes("vexa_mcp.py"));
         await capture("mcp-" + layout);
       }
       if (layout === "desktop" && name === "machines") {

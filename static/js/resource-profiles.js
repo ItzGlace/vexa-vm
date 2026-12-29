@@ -39,6 +39,63 @@
     });
   }
 
+  function applySizes(form, item) {
+    for (const name of fields) form.elements[name].value = String(item[name]);
+    for (const name of fields) form.elements[name].dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  // Only carry validated integer sizes across pages. A browser fragment need
+  // not include even the source guest's name, UUID or image.
+  function sizingLink(vm) {
+    const item = profile("Reuse", { cpu: vm.vcpus, ram_mb: vm.memory_mib, disk_gb: vm.disk_gib });
+    return "/vms/create#sizes=" + fields.map(name => item[name]).join(",");
+  }
+
+  function parseSizes(hash) {
+    const match = /^#sizes=(\d{1,3}),(\d{1,8}),(\d{1,7})$/.exec(hash);
+    if (!match) throw new Error("Invalid resource sizes. No changes applied.");
+    return profile("Reuse", { cpu: Number(match[1]), ram_mb: Number(match[2]), disk_gb: Number(match[3]) });
+  }
+
+  async function offerReuse(form, capacity, confirm) {
+    if (!location.hash.startsWith("#sizes=")) return;
+    const hash = location.hash;
+    history.replaceState(null, "", location.pathname + location.search);
+    try {
+      const item = parseSizes(hash);
+      if (!(capacity && item.cpu <= capacity.cpu && item.ram_mb <= capacity.ramMiB
+        && item.disk_gb <= capacity.diskGiB && fits(form, item))) {
+        throw new Error("Insufficient or unknown node capacity. No sizes were changed.");
+      }
+      if (!await confirm({
+        title: "Reuse these resources?",
+        message: `${item.cpu} vCPU · ${item.ram_mb} MiB memory · ${item.disk_gb} GiB disk\n\nThe new VM needs its own name, image, network and credentials. Disk contents and guest settings stay with the original VM.`,
+        confirmLabel: "Apply sizes", danger: false,
+      })) return;
+      applySizes(form, item);
+      window.VexaPanel.toast("Sizes applied. Review them under Resources.", "success");
+    } catch (error) {
+      window.VexaPanel.toast(error.message, "error");
+    }
+  }
+
+  function bindReuseButton() {
+    const button = document.querySelector("[data-reuse-resources]");
+    const route = location.pathname.match(/^\/vms\/([^/]+)\/?$/);
+    if (!button || !route) return;
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        const data = await window.VexaPanel.api("/api/v1/vms/" + route[1], { timeoutMs: 15000 });
+        location.assign(sizingLink(data.vm));
+      } catch (error) {
+        window.VexaPanel.toast(error.message, "error");
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
   function init(form, confirmAction) {
     const root = form.querySelector("#resource-profiles");
     if (!root) return;
@@ -59,12 +116,19 @@
           <button type="button" class="btn-secondary" data-save>Save template</button>
         </div>
       </details>
+      <div class="mt-2 flex flex-wrap items-center gap-2">
+        <button type="button" class="btn-secondary" data-export>Export templates</button>
+        <button type="button" class="btn-secondary" data-import>Import templates</button>
+        <input type="file" accept=".json,application/json" aria-label="Resource templates JSON file" hidden>
+      </div>
       <p role="status" class="builder-hint"></p>`;
     const select = root.querySelector("select");
     const input = root.querySelector("input");
     const apply = root.querySelector("[data-apply]");
     const remove = root.querySelector("[data-delete]");
     const save = root.querySelector("[data-save]");
+    const download = root.querySelector("[data-export]");
+    const upload = root.querySelector("[type=file]");
     const details = root.querySelector("details");
     const status = root.querySelector("[role=status]");
     const confirm = confirmAction || (options => window.confirm(options.message));
@@ -79,6 +143,7 @@
       }
       select.value = selected;
       select.disabled = !rows.length;
+      download.disabled = !rows.length;
       apply.disabled = remove.disabled = !select.value;
     }
 
@@ -135,9 +200,34 @@
         status.textContent = "This template exceeds the current resource limits. No sizes were changed.";
         return;
       }
-      for (const name of fields) form.elements[name].value = String(item[name]);
-      for (const name of fields) form.elements[name].dispatchEvent(new Event("change", { bubbles: true }));
+      applySizes(form, item);
       status.textContent = `Applied “${item.label}”. Review the sizes above.`;
+    });
+    download.addEventListener("click", () => {
+      const file = new Blob([JSON.stringify(rows, null, 2)], { type: "application/json" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(file);
+      link.download = "vexa-resource-templates.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    });
+    root.querySelector("[data-import]").addEventListener("click", () => upload.click());
+    upload.addEventListener("change", async () => {
+      const file = upload.files[0];
+      if (!file) return;
+      upload.value = "";
+      try {
+        if (file.size > 24576) throw new Error();
+        const next = decode(await file.text());
+        if (!next.length) throw new Error();
+        if (await confirm({
+          title: "Import resource templates?",
+          message: `Replace all saved templates in this browser with ${next.length} imported templates? Only names, vCPUs, memory and disk sizes will be kept. No VM will be changed.`,
+          confirmLabel: "Import", danger: Boolean(rows.length || corrupt),
+        })) store(next, next[0].label, "Templates imported. Review before applying.");
+      } catch {
+        status.textContent = "Choose a valid JSON export with 1–32 templates and a maximum size of 24 KiB.";
+      }
     });
     remove.addEventListener("click", async () => {
       const label = select.value;
@@ -178,6 +268,9 @@
     load();
   }
 
-  if (typeof module !== "undefined" && module.exports) module.exports = { profile, decode, fits };
-  else window.VexaResourceProfiles = { init };
+  if (typeof module !== "undefined" && module.exports) module.exports = { profile, decode, fits, sizingLink, parseSizes, offerReuse };
+  else {
+    window.VexaResourceProfiles = { init, offerReuse };
+    bindReuseButton();
+  }
 })();

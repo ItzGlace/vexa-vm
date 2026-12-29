@@ -39,6 +39,7 @@ struct PreviousVmSample {
 }
 
 pub fn spawn(state: Arc<AppState>) {
+    tokio::spawn(crate::services::startup::worker(state.clone()));
     tokio::spawn(crate::services::alerts::worker(state.clone()));
     tokio::spawn(crate::services::backups::worker(state.clone()));
     tokio::spawn(crate::services::installations::worker(state.clone()));
@@ -988,6 +989,7 @@ async fn execute_job(state: &AppState, job: &Job) -> AppResult<Value> {
                 crate::services::routed_network::reconcile_vm(state, &vm).await?;
                 ensure_vm_network_policy(state, &vm).await?;
             }
+            crate::services::startup::verify_job(state, job).await?;
             let info = state.hypervisor.power(&vm.name, action).await?;
             if action == PowerAction::Start && windows_install_seed_is_present(state, &vm).await {
                 state.hypervisor.acknowledge_install_media_boot(&vm.name).await?;

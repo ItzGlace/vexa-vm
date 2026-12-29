@@ -1032,7 +1032,7 @@ async fn complete_http_management_and_customer_lifecycle() {
         &api_key, Method::POST, "/api/v1/vms", changed,
         &[("idempotency-key","integration-create-0001")],
     ).await.assert_status(StatusCode::CONFLICT);
-    for suffix in ["annotations", "interfaces", "media", "applications", "backups", "provisioning"] {
+    for suffix in ["annotations", "interfaces", "media", "applications", "backups", "provisioning", "startup"] {
         let path = format!("/api/v1/vms/{vm_id}/{suffix}");
         fixture.get(&path).await.assert_status(StatusCode::UNAUTHORIZED);
         fixture.admin_get(&admin, &path).await.assert_status(StatusCode::OK);

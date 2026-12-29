@@ -30,6 +30,7 @@
           <button type="button" class="hidden" data-vm-power="resume">Resume guest</button>
           <button type="button" data-vm-power="hard-stop">Force stop</button>
           <button type="button" data-vm-power="reset">Hard reboot</button>
+          <button type="button" data-reuse-resources>Reuse resources</button>
           <button type="button" data-vm-reinstall>Reinstall OS</button>
           <button type="button" data-vm-maintenance-enable>Enter maintenance</button>
           <button type="button" class="hidden" data-vm-maintenance-disable>End maintenance</button>
@@ -161,6 +162,7 @@
       </form>
     </div>
     <div id="vm-media" class="mt-4"></div>
+    <div id="vm-startup" class="mt-4"></div>
   </div>
 
   <div class="hidden" data-vm-panel="backups">
@@ -244,9 +246,11 @@
 {% endblock content %}
 {% block scripts %}
   <script src="/static/js/details.js?v={{ asset_version }}" defer></script>
+  <script src="/static/js/resource-profiles.js?v={{ asset_version }}" defer></script>
   <script src="/static/js/interfaces.js?v={{ asset_version }}" defer></script>
   <script src="/static/js/backups.js?v={{ asset_version }}" defer></script>
   <script src="/static/js/media.js?v={{ asset_version }}" defer></script>
+  <script src="/static/js/startup.js?v={{ asset_version }}" defer></script>
   <script src="/static/js/provision.js?v={{ asset_version }}" defer></script>
   <script src="/static/js/applications.js?v={{ asset_version }}" defer></script>
 {% endblock scripts %}

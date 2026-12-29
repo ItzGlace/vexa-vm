@@ -10,5 +10,6 @@ pub mod guest_tools;
 pub mod iso_download;
 pub mod network_security;
 pub mod routed_network;
+pub mod startup;
 pub mod traffic;
 pub mod updater;

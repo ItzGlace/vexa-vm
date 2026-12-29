@@ -91,6 +91,9 @@
     let record;
     try {
       record = await api(path);
+      if (!Array.isArray(record?.tags) || typeof record.notes !== "string") {
+        throw new Error("The node returned an incomplete annotation record.");
+      }
     } catch (error) {
       loadError(annotations, error, loadAnnotations);
       return;

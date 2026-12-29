@@ -18,7 +18,7 @@
       <label><span class="label">Result</span><select id="log-result" class="field"><option value="">All results</option><option value="success">Successful</option><option value="failure">Failed</option></select></label>
       <div class="flex gap-2"><button type="submit" class="btn-primary">Apply filters</button><button type="reset" class="btn-secondary">Clear</button></div>
     </form>
-    <div class="overflow-x-auto" role="region" tabindex="0" aria-label="Audit log records">
+    <div class="relative overflow-x-auto" role="region" tabindex="0" aria-label="Audit log records">
       <table class="data-table" aria-label="Audit log">
         <thead><tr><th>Time</th><th>Action</th><th>Actor</th><th>Resource</th><th>Source IP</th><th>Result</th><th>Request ID</th></tr></thead>
         <tbody id="audit-log-body"><tr><td colspan="7">Loading activity…</td></tr></tbody>
@@ -32,7 +32,7 @@
       <h2 id="abuse-title">IP abuse reports</h2>
       <div class="flex flex-wrap items-center gap-3"><label class="flex items-center gap-2 text-sm"><input type="checkbox" id="open-reports">Open only</label><button type="button" class="btn-secondary" data-record-abuse>Record report</button></div>
     </div>
-    <div class="overflow-x-auto" role="region" tabindex="0" aria-label="IP abuse records">
+    <div class="relative overflow-x-auto" role="region" tabindex="0" aria-label="IP abuse records">
       <table class="data-table" aria-label="IP abuse reports">
         <thead><tr><th>Observed</th><th>IP</th><th>VM</th><th>Category</th><th>Reporter</th><th>Summary</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody id="abuse-log-body"><tr><td colspan="8">Loading reports…</td></tr></tbody>

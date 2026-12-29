@@ -23,7 +23,7 @@ try {
     public_ipv4: ["192.0.2.10"], traffic_limit_bytes: 2_000_000_001, traffic_used_bytes: 1_000_000_000,
     network_limit_mbps: null, guest_tools: { enabled: true, connected: true },
   };
-  page.on("pageerror", error => errors.push(error.stack));
+  page.on("pageerror", error => errors.push(error.stack || error.message || String(error)));
   await page.route("**/*", route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -39,6 +39,7 @@ try {
       }
       return route.fulfill({ json: { vm } });
     }
+    if (path.endsWith("/annotations")) return route.fulfill({json: {vm_id:vm.id, tags:[], notes:"", revision:0, can_edit:true}});
     if (path.endsWith("/metrics")) {
       samples.push(url.searchParams.get("range"));
       return route.fulfill({ json: { items: [0, 1].map(i => ({

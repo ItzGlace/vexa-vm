@@ -75,7 +75,10 @@ try {
   await page.keyboard.press("Escape");
   assert.equal(writes.length, 0);
   await page.click("#public-dns-form button");
+  const dnsWrite = page.waitForResponse(response =>
+    new URL(response.url()).pathname === "/api/public/vm/dns" && response.request().method() === "PUT");
   await page.click("#confirm-submit");
+  await dnsWrite;
   await page.waitForSelector("#public-dns-form button:enabled");
   assert.equal(writes.length, 1);
   assert.equal(writes[0].method(), "PUT");

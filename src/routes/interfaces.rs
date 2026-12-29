@@ -19,14 +19,23 @@ use std::sync::Arc;
 /// host-owned binding. Accept an unmodified echo from older whole-form clients.
 pub fn protect_metadata(current: Option<&Value>, request: &mut Value) -> AppResult<()> {
     let fields = [
-        "routed_network", "imported_from_libvirt", "imported_at", "libvirt_uuid",
-        "disk_path", "password_available",
+        "routed_network",
+        "imported_from_libvirt",
+        "imported_at",
+        "libvirt_uuid",
+        "disk_path",
+        "password_available",
     ];
     let patch_only = ["maintenance", "disk_protection", "ssh_keys"];
-    for key in fields.into_iter().chain(patch_only.into_iter().filter(|_| current.is_some())) {
+    for key in fields
+        .into_iter()
+        .chain(patch_only.into_iter().filter(|_| current.is_some()))
+    {
         let existing = current.and_then(|v| v.get(key));
         if request.get(key).is_some() && request.get(key) != existing {
-            return Err(AppError::Validation(format!("VM metadata.{key} is managed by the server")));
+            return Err(AppError::Validation(format!(
+                "VM metadata.{key} is managed by the server"
+            )));
         }
         if let Some(value) = existing {
             request[key] = value.clone();
@@ -91,11 +100,11 @@ mod tests {
     #[test]
     fn metadata_cannot_inject_or_erase_a_host_route() {
         let current = json!({"routed_network":{"tap":"tap-vx12345678"},"ssh_keys":["key"]});
-        assert!(protect_metadata(None,&mut current.clone()).is_err());
+        assert!(protect_metadata(None, &mut current.clone()).is_err());
         let mut patch = json!({"tags":["web"]});
         protect_metadata(Some(&current), &mut patch).unwrap();
-        assert_eq!(patch["routed_network"],current["routed_network"]);
-        assert_eq!(patch["ssh_keys"],current["ssh_keys"]);
+        assert_eq!(patch["routed_network"], current["routed_network"]);
+        assert_eq!(patch["ssh_keys"], current["ssh_keys"]);
         patch["routed_network"] = Value::Null;
         assert!(protect_metadata(Some(&current), &mut patch).is_err());
     }

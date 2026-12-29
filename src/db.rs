@@ -139,6 +139,7 @@ impl Database {
             transaction.execute_batch(include_str!("../migrations/applications.sql"))?;
             transaction.execute_batch(include_str!("../migrations/backups.sql"))?;
             transaction.execute_batch(include_str!("../migrations/alerts.sql"))?;
+            transaction.execute_batch(include_str!("../migrations/startup.sql"))?;
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             transaction.commit()?;
         }

@@ -1523,6 +1523,7 @@
     });
     try { await loadCreateDependencies(); }
     catch (error) { setCreateCapacityError("Could not load creation settings. Refresh the page to retry."); }
+    await window.VexaResourceProfiles.offerReuse(form, state.createCapacity, confirmAction);
   }
 
   function currentVmId() {
