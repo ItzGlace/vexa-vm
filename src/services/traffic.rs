@@ -79,16 +79,39 @@ fn status_from(vm: &Vm, enforcement: Option<&VmTrafficEnforcement>) -> TrafficQu
     }
 }
 
-pub async fn reconcile_vm(state: &AppState, vm_id: &str, force: bool) -> AppResult<TrafficQuotaStatus> {
+pub async fn reconcile_vm(state: &AppState, vm_id: &str) -> AppResult<TrafficQuotaStatus> {
     let _guard = state.traffic_lock.lock().await;
-    reconcile_vm_locked(state, vm_id, force).await
+    // Blocked links are always reasserted. A startup sweep is not a quota edit.
+    reconcile_vm_locked(state, vm_id, false).await
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum QuotaAction {
+    Block,
+    Restore,
+    Refresh,
+    None,
+}
+
+fn quota_action(blocked: bool, exceeded: bool, changed: bool) -> QuotaAction {
+    if exceeded {
+        // A host or network restart can bring a blocked TAP back up.
+        QuotaAction::Block
+    } else if blocked {
+        QuotaAction::Restore
+    } else if changed {
+        // nftables tracks both the limit and usage independently of link state.
+        QuotaAction::Refresh
+    } else {
+        QuotaAction::None
+    }
 }
 
 /// Reconcile while the caller holds `AppState::traffic_lock`.
 pub(crate) async fn reconcile_vm_locked(
     state: &AppState,
     vm_id: &str,
-    force: bool,
+    quota_changed: bool,
 ) -> AppResult<TrafficQuotaStatus> {
     // Reconciliation runs at startup, on power changes and after sampling.
     // None of those events authorizes a change to an existing contract.
@@ -99,12 +122,8 @@ pub(crate) async fn reconcile_vm_locked(
     let existing = state.db.vm_traffic_enforcement(&vm.id)?;
     let currently_blocked = existing.as_ref().is_some_and(|record| record.blocked);
     let should_block = is_exceeded(vm.traffic_limit_bytes, vm.traffic_used_bytes);
-    // A stored flag is not proof of enforcement: a host/network restart or an
-    // external link change can bring a blocked TAP back up. Reassert every
-    // blocked quota on every sweep, not only once at process startup.
-    let needs_transition = should_block != currently_blocked || should_block || (force && currently_blocked);
-
-    if needs_transition {
+    let action = quota_action(currently_blocked, should_block, quota_changed);
+    if matches!(action, QuotaAction::Block | QuotaAction::Restore) {
         let enabled = !should_block;
         match state.hypervisor.set_network_enabled(&vm.name, enabled).await {
             Ok(()) => {
@@ -122,13 +141,15 @@ pub(crate) async fn reconcile_vm_locked(
                 )));
             }
         }
-    } else if existing
-        .as_ref()
-        .is_some_and(|record| record.last_error.is_some())
-    {
-        state
-            .db
-            .set_vm_traffic_enforcement(&vm.id, currently_blocked, None)?;
+    } else {
+        if action == QuotaAction::Refresh {
+            crate::services::firewall::reconcile(state).await?;
+        }
+        if existing.as_ref().is_some_and(|record| record.last_error.is_some()) {
+            state
+                .db
+                .set_vm_traffic_enforcement(&vm.id, currently_blocked, None)?;
+        }
     }
 
     let current = state
@@ -138,9 +159,9 @@ pub(crate) async fn reconcile_vm_locked(
     quota_status(state, &current)
 }
 
-pub async fn reconcile_all(state: &AppState, force: bool) -> AppResult<()> {
+pub async fn reconcile_all(state: &AppState) -> AppResult<()> {
     for vm in state.db.list_vms()? {
-        if let Err(error) = reconcile_vm(state, &vm.id, force).await {
+        if let Err(error) = reconcile_vm(state, &vm.id).await {
             warn!(vm_id = %vm.id, vm = %vm.name, error = %error, "traffic quota reconciliation failed");
         }
     }
@@ -163,7 +184,18 @@ pub async fn reset_usage_locked(state: &AppState, vm_id: &str) -> AppResult<Vm> 
 
 #[cfg(test)]
 mod tests {
-    use super::is_exceeded;
+    use super::{is_exceeded, quota_action, QuotaAction};
+
+    #[test]
+    fn quota_edits_refresh_unblocked_rules_without_touching_operator_links() {
+        assert_eq!(quota_action(false, false, true), QuotaAction::Refresh);
+        assert_eq!(quota_action(false, false, false), QuotaAction::None);
+        for changed in [true, false] {
+            assert_eq!(quota_action(true, false, changed), QuotaAction::Restore);
+            assert_eq!(quota_action(false, true, changed), QuotaAction::Block);
+            assert_eq!(quota_action(true, true, changed), QuotaAction::Block);
+        }
+    }
 
     #[test]
     fn zero_and_null_do_not_self_enforce() {

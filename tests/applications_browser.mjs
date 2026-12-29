@@ -114,6 +114,13 @@ try {
   await page.getByText("Use localhost").waitFor();
   await row.click();
   assert.equal(await install.count(), 0, "Guest already has this app");
+  jobs.items[0].retired = true;
+  await load("/vms/vm-1");
+  await page.getByText("succeeded · Previous OS").waitFor();
+  await page.locator("summary").first().click();
+  assert.equal(await page.getByText("Use localhost").count(), 0, "Hide outdated access details");
+  await row.click();
+  assert.equal(await install.count(), 1, "Reinstalling the OS clears previous application conflicts");
   await load("/vms/create");
   await page.evaluate(() => document.dispatchEvent(new CustomEvent("vexa:image", { detail: {
     mode: "automatic", os_family: "linux", name: "Debian 12", cloudInit: true,

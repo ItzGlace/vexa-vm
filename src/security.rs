@@ -99,6 +99,18 @@ impl Security {
         Self { master_key }
     }
 
+    /// Use a purpose-specific MAC for sensitive first-boot request data.
+    /// Persisting an ordinary hash of a plan could allow offline guessing
+    /// of short variables from the job table, even with encrypted plan storage.
+    pub(crate) fn provisioning_binding(&self, plan: &[u8]) -> String {
+        use hmac::{Hmac, Mac};
+        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&self.master_key)
+            .expect("HMAC accepts a 32-byte key");
+        mac.update(b"vexa-vm/provisioning-idempotency/v1\0");
+        mac.update(plan);
+        URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
+    }
+
     /// Encrypt a recoverable secret and bind it to a stable database context,
     /// such as `vm:<uuid>:password`. Moving the envelope to another context
     /// will make authentication fail.
@@ -355,6 +367,15 @@ fn crypto_error(message: &str) -> AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn provisioning_bindings_require_the_same_master_key_and_input() {
+        let security = Security::new([1; 32]);
+        let binding = security.provisioning_binding(b"plan A");
+        assert_eq!(binding, security.provisioning_binding(b"plan A"));
+        assert_ne!(binding, security.provisioning_binding(b"plan B"));
+        assert_ne!(binding, Security::new([2; 32]).provisioning_binding(b"plan A"));
+    }
 
     #[test]
     fn envelope_round_trip_and_context_binding() {

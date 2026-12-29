@@ -704,7 +704,7 @@ pub async fn create_vm(
         auth.require("vms:network:write")?;
     }
     let idempotency_key = idempotency_key(&headers)?;
-    let request_fingerprint = create_vm_request_fingerprint(&input)?;
+    let request_fingerprint = create_vm_request_fingerprint(&input, &state.security)?;
     if let Some(response) =
         replay_create_vm_request(&state, idempotency_key.as_deref(), &request_fingerprint)?
     {
@@ -1047,7 +1047,7 @@ pub async fn patch_vm(
             crate::services::traffic::validate_limit(&state, limit)?;
         }
         let vm = super::media::patch_vm(&state, &auth, &current, &patch).await?;
-        crate::services::traffic::reconcile_vm_locked(&state, &vm.id, false).await?;
+        crate::services::traffic::reconcile_vm_locked(&state, &vm.id, patch.traffic_limit_bytes.is_some()).await?;
         vm
     } else {
         super::media::patch_vm(&state, &auth, &current, &patch).await?
@@ -1196,11 +1196,11 @@ pub async fn reset_vm_traffic(
     Path(id): Path<String>,
 ) -> AppResult<Response> {
     auth.require("vms:traffic:write")?;
+    let _traffic_guard = state.traffic_lock.lock().await;
     let vm = required_vm(&state, &id)?;
     let previous_usage_bytes = vm.traffic_used_bytes;
-    let _traffic_guard = state.traffic_lock.lock().await;
     let vm = crate::services::traffic::reset_usage_locked(&state, &vm.id).await?;
-    let quota = crate::services::traffic::reconcile_vm_locked(&state, &vm.id, false).await?;
+    let quota = crate::services::traffic::reconcile_vm_locked(&state, &vm.id, true).await?;
     audit(
         &state,
         &auth,
@@ -4397,6 +4397,8 @@ pub async fn revert_snapshot(
         .into_iter()
         .find(|item| item.id == snapshot_id)
         .ok_or_else(|| AppError::NotFound("snapshot".into()))?;
+    let _guard = crate::services::installations::admission_guard(&state, &vm.id).await?;
+    state.db.with_connection(|db| crate::db::require_no_active_installation(db, &vm.id))?;
     let info = state.hypervisor.revert_snapshot(&vm.name, &snapshot.name).await?;
     let libvirt_uuid = info.uuid.as_ref().map(ToString::to_string);
     state.db.set_vm_state(
@@ -4874,7 +4876,10 @@ pub(super) fn guest_administrator_default(os_family: &str) -> &'static str {
 /// server generates a MAC address or an automatic-image password. This keeps retries with the
 /// same Idempotency-Key replayable without persisting a password verifier that
 /// could be attacked offline.
-fn create_vm_request_fingerprint(input: &CreateVmBody) -> AppResult<String> {
+fn create_vm_request_fingerprint(
+    input: &CreateVmBody,
+    security: &crate::security::Security,
+) -> AppResult<String> {
     let mut value = json!({
         "spec": &input.spec,
         "ip_addresses": &input.ip_addresses,
@@ -4895,7 +4900,9 @@ fn create_vm_request_fingerprint(input: &CreateVmBody) -> AppResult<String> {
         value["interfaces"] = json!(&input.interfaces);
     }
     if let Some(plan) = &input.provisioning {
-        value["provisioning"] = json!(plan);
+        let encoded = serde_json::to_vec(plan)
+            .map_err(|_| AppError::Internal("could not encode provisioning plan".into()))?;
+        value["provisioning"] = json!(security.provisioning_binding(&encoded));
     }
     if let Some(app) = &input.application {
         value["application"] = json!(app);
@@ -5878,9 +5885,10 @@ mod image_catalog_tests {
         assert_eq!(deliberate.spec.os_family, "windows");
         assert_eq!(deliberate.spec.root_username, "deployment-admin");
 
-        let omitted_fingerprint = create_vm_request_fingerprint(&vm_create_body("windows", None)).unwrap();
+        let security = crate::security::Security::new([0x55; 32]);
+        let omitted_fingerprint = create_vm_request_fingerprint(&vm_create_body("windows", None), &security).unwrap();
         let explicit_fingerprint =
-            create_vm_request_fingerprint(&vm_create_body("windows", Some("root"))).unwrap();
+            create_vm_request_fingerprint(&vm_create_body("windows", Some("root")), &security).unwrap();
         assert_ne!(omitted_fingerprint, explicit_fingerprint);
     }
 

@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS vm_application_installs (
     timeout_seconds INTEGER NOT NULL CHECK (timeout_seconds BETWEEN 120 AND 3600),
     after_create    INTEGER NOT NULL,
     control_panel   INTEGER NOT NULL,
+    retired         INTEGER NOT NULL DEFAULT 0 CHECK (retired IN (0, 1)),
     retry_of        TEXT UNIQUE REFERENCES vm_application_installs(id) ON DELETE CASCADE,
     status          TEXT NOT NULL CHECK (status IN ('queued','running','failed','succeeded')),
     progress        INTEGER NOT NULL CHECK (progress BETWEEN 0 AND 100),

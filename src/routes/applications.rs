@@ -124,6 +124,7 @@ pub async fn install(
     availability(&state, &auth)?;
     installations::approved(&request)?;
     let vm = guest(&state, &id)?;
+    let _guard = installations::admission_guard(&state, &vm.id).await?;
     let os = detect(&state, &vm).await?;
     let item = installations::enqueue(&state.db, &auth, &vm, &request, false, Some(&os))?;
     Ok(response(StatusCode::ACCEPTED, json!({"installation":item})))

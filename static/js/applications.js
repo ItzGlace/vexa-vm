@@ -73,12 +73,13 @@
       check(guest.guest_agent, "QEMU Guest Agent enabled");
     } else {
       check(history?.can_install, history?.reason || (history?.can_install ? "Guest supports installation" : "Checking guest availability…"));
-      const failed = history?.items.find(job => job.application_id === app.id && job.status === "failed");
+      const current = history?.items.filter(job => !job.retired) || [];
+      const failed = current.find(job => job.application_id === app.id && job.status === "failed");
       if (failed && retry?.id !== failed.id) check(false, failed.retry_safe
         ? "Retry the failed installation from the history above."
         : "This failed installation requires manual review.");
-      if (history?.items.some(job => job.application_id === app.id && job.status === "succeeded")) check(false, "Installation already recorded for this guest.");
-      if (app.control_panel && history?.items.some(job => job.application_id !== app.id && catalog.items.some(other => other.control_panel && other.id === job.application_id))) {
+      if (current.some(job => job.application_id === app.id && job.status === "succeeded")) check(false, "Installation already recorded for this guest.");
+      if (app.control_panel && current.some(job => job.application_id !== app.id && catalog.items.some(other => other.control_panel && other.id === job.application_id))) {
         check(false, "This guest has a different control panel in its installation history.");
       }
     }
@@ -304,12 +305,12 @@
         const percent = Math.max(0, Math.min(100, Number(job.progress_percent) || 0));
         const pending = active(job);
         const tone = pending ? "busy" : job.status === "succeeded" ? "ok" : "error";
-        const retry = job.status === "failed" && job.retry_safe && history.can_install && items.find(item => item.application_id === job.application_id) === job;
+        const retry = !job.retired && job.status === "failed" && job.retry_safe && history.can_install && items.find(item => item.application_id === job.application_id) === job;
         return `<div class="market-log"><details data-job="${esc(job.id)}" ${open.has(job.id) ? "open" : ""}>
-          <summary>${esc(nameOf(job))}${stateBadge(job.status + (pending ? ` · ${percent}%` : ""), tone)}
+          <summary>${esc(nameOf(job))}${stateBadge(job.status + (job.retired ? " · Previous OS" : pending ? ` · ${percent}%` : ""), tone)}
             <time>${esc(dateTime(job.updated_at))}</time></summary>
           <pre tabindex="0" aria-label="Installation log">${esc(job.logs.join("\n") || "Waiting for the first log entry…")}</pre>
-          ${job.access ? `<p>${esc(job.access)}</p>` : ""}
+          ${!job.retired && job.access ? `<p>${esc(job.access)}</p>` : ""}
           ${retry ? `<button type="button" class="btn-secondary" data-retry="${index}">Retry…</button>` : ""}
           </details>${pending ? `<progress aria-label="Installation progress" value="${percent}" max="100"></progress>` : ""}</div>`;
       }).join("") || '<p class="market-muted">No installations recorded for this guest.</p>'}`;

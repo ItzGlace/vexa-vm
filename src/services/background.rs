@@ -290,15 +290,13 @@ async fn network_security_loop(state: Arc<AppState>) {
 }
 
 async fn traffic_quota_loop(state: Arc<AppState>) {
-    // Reapply every blocked link once after process startup. The persistent
+    // Reapply every blocked link at startup and on each sweep. The persistent
     // database flag records ownership, while libvirt remains authoritative for
     // the actual live/config link state.
-    let mut force = true;
     loop {
-        if let Err(error) = crate::services::traffic::reconcile_all(&state, force).await {
+        if let Err(error) = crate::services::traffic::reconcile_all(&state).await {
             warn!(error = %error, "traffic quota sweep failed");
         }
-        force = false;
         tokio::time::sleep(Duration::from_secs(5)).await;
     }
 }
@@ -882,7 +880,7 @@ async fn execute_job(state: &AppState, job: &Job) -> AppResult<Value> {
                 }
                 sync_vm_info(state, Some(&vm.id), &info)?;
             }
-            crate::services::traffic::reconcile_vm(state, &vm.id, true).await?;
+            crate::services::traffic::reconcile_vm(state, &vm.id).await?;
             let guest_tools_bootstrap = if start_after_provisioning {
                 enqueue_guest_tools_bootstrap(state, job, &vm, None)?
             } else {
@@ -995,7 +993,7 @@ async fn execute_job(state: &AppState, job: &Job) -> AppResult<Value> {
                 state.hypervisor.acknowledge_install_media_boot(&vm.name).await?;
             }
             sync_vm_info(state, Some(&vm.id), &info)?;
-            crate::services::traffic::reconcile_vm(state, &vm.id, true).await?;
+            crate::services::traffic::reconcile_vm(state, &vm.id).await?;
             let guest_tools_bootstrap = if matches!(
                 action,
                 PowerAction::Start | PowerAction::Reboot | PowerAction::Reset | PowerAction::Resume
@@ -1216,7 +1214,7 @@ async fn execute_job(state: &AppState, job: &Job) -> AppResult<Value> {
                 }
                 sync_vm_info(state, Some(&refreshed.id), &info)?;
             }
-            crate::services::traffic::reconcile_vm(state, &vm.id, true).await?;
+            crate::services::traffic::reconcile_vm(state, &vm.id).await?;
             let guest_tools_bootstrap = if start_after_provisioning {
                 enqueue_guest_tools_bootstrap(state, job, &refreshed, guest_tools_generation)?
             } else {

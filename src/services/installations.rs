@@ -46,6 +46,7 @@ pub struct Installation {
     created_at: i64,
     updated_at: i64,
     retry_safe: bool,
+    retired: bool,
     access: Option<&'static str>,
 }
 
@@ -53,10 +54,14 @@ fn read_installation(row: &Row<'_>) -> rusqlite::Result<Installation> {
     let application_id: String = row.get("application_id")?;
     let status: String = row.get("status")?;
     let app = manifest(&application_id);
-    let retry_safe = status == "failed"
+    let retired: bool = row.get("retired")?;
+    let retry_safe = !retired
+        && status == "failed"
         && app.is_some_and(|a| a.installable && a.retry_safe)
         && !row.get::<_, bool>("retried")?;
-    let access = app.filter(|_| status == "succeeded").map(|a| a.access);
+    let access = app
+        .filter(|_| !retired && status == "succeeded")
+        .map(|a| a.access);
     Ok(Installation {
         id: row.get("id")?,
         application_id,
@@ -66,6 +71,7 @@ fn read_installation(row: &Row<'_>) -> rusqlite::Result<Installation> {
         created_at: row.get("created_at")?,
         updated_at: row.get("updated_at")?,
         retry_safe,
+        retired,
         access,
     })
 }
@@ -78,6 +84,25 @@ pub fn history(db: &Database, vm_id: &str) -> AppResult<Vec<Installation>> {
         )?;
         let rows = query.query_map([vm_id], read_installation)?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    })
+}
+
+/// Snapshot reverts run inline, outside the jobs table. Hold this VM's
+/// channel lock through the revert or through guest detection and enqueue.
+/// Once published, the queued/running row prevents a subsequent revert.
+pub(crate) async fn admission_guard(
+    state: &AppState,
+    vm_id: &str,
+) -> AppResult<tokio::sync::OwnedMutexGuard<()>> {
+    let lock = state
+        .guest_tools_locks
+        .lock()
+        .await
+        .entry(vm_id.to_owned())
+        .or_default()
+        .clone();
+    lock.try_lock_owned().map_err(|_| {
+        AppError::Conflict("another guest operation is in progress. Refresh the VM and retry".into())
     })
 }
 
@@ -142,8 +167,17 @@ pub fn enqueue(
     let now = Utc::now().timestamp();
     db.with_transaction(TransactionBehavior::Immediate, |tx| {
         crate::db::require_node_open(tx)?;
+        let replacing: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM jobs WHERE vm_id=?1 AND kind IN ('vm.delete','vm.reinstall')
+             AND status IN ('queued','running'))",
+            [&vm.id],
+            |row| row.get(0),
+        )?;
+        if replacing {
+            return Err(AppError::Conflict("guest deletion or reinstall is in progress".into()));
+        }
         let conflict: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM vm_application_installs WHERE vm_id=?1 AND
+            "SELECT EXISTS(SELECT 1 FROM vm_application_installs WHERE vm_id=?1 AND retired=0 AND
               (status IN ('queued','running') OR
                (status='succeeded' AND application_id=?2) OR
                (?3 AND control_panel AND application_id<>?2)))",
@@ -158,7 +192,7 @@ pub fn enqueue(
         let previous: Option<(String, String, String)> = tx
             .query_row(
                 "SELECT id, options_json, recipe_digest FROM vm_application_installs
-             WHERE vm_id=?1 AND application_id=?2 AND status='failed' ORDER BY rowid DESC LIMIT 1",
+             WHERE vm_id=?1 AND application_id=?2 AND status='failed' AND retired=0 ORDER BY rowid DESC LIMIT 1",
                 params![vm.id, app.id],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
@@ -466,7 +500,7 @@ async fn run(db: &Database, agent: &dyn GuestAgent, task: &Task) -> Outcome<()> 
             Ok(conn.query_row(
                 "SELECT EXISTS(SELECT 1 FROM vms WHERE id=?1 AND libvirt_uuid=?2 AND state='running')
                  AND NOT EXISTS(SELECT 1 FROM jobs WHERE vm_id=?1
-                  AND kind IN ('vm.delete','vm.reinstall','vm.snapshot.revert')
+                  AND kind IN ('vm.delete','vm.reinstall')
                   AND (status IN ('queued','running') OR finished_at>=?3))",
                 params![task.vm_id, uuid, task.created_at],
                 |row| row.get::<_, bool>(0),
@@ -624,6 +658,54 @@ mod tests {
         );
         db.delete_vm(&vm.id).unwrap();
         assert!(history(&db, &vm.id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn disk_replacement_excludes_active_installers_and_retires_only_on_commit() {
+        let (db, auth, vm) = fixture();
+        let reinstall = NewJob {
+            kind: "vm.reinstall".into(),
+            vm_id: Some(vm.id.clone()),
+            actor_type: None,
+            actor_id: None,
+            payload: json!({"request": {"image":"test"}}),
+            idempotency_key: None,
+            max_attempts: 1,
+            run_after: None,
+        };
+        let start = || enqueue(&db, &auth, &vm, &request(), false, Some("debian"));
+        let revert_guard =
+            || db.with_connection(|conn| crate::db::require_no_active_installation(conn, &vm.id));
+        let replace = || db.enqueue_reinstall_job(&reinstall, None, VmState::Running);
+        let install = start().unwrap();
+        assert!(revert_guard().is_err());
+        assert!(replace().is_err());
+        assert_eq!(claim(&db).unwrap().unwrap().id, install.id);
+        assert!(revert_guard().is_err());
+        assert!(replace().is_err());
+        progress(&db, &install.id, "succeeded", Some(100), "Completed.").unwrap();
+        revert_guard().unwrap();
+        assert!(start().is_err());
+        let mut php = request();
+        php.application_id = "php".into();
+        let failed = enqueue(&db, &auth, &vm, &php, false, Some("debian")).unwrap();
+        claim(&db).unwrap().unwrap();
+        progress(&db, &failed.id, "failed", None, "Failed.").unwrap();
+        let job = replace().unwrap();
+        let now = Utc::now().timestamp();
+        db.claim_next_job("test", now).unwrap().unwrap();
+        assert!(history(&db, &vm.id).unwrap().iter().all(|item| !item.retired));
+        db.commit_reinstall_password_after_hypervisor(&job.id).unwrap();
+        assert!(start().is_err(), "the reinstall is still running");
+        db.finish_job(&job.id, &json!({}), now).unwrap();
+        let attempts = history(&db, &vm.id).unwrap();
+        assert_eq!(attempts.len(), 2);
+        assert!(attempts
+            .iter()
+            .all(|item| item.retired && !item.retry_safe && item.access.is_none()));
+        php.retry_of = Some(failed.id);
+        assert!(enqueue(&db, &auth, &vm, &php, false, Some("debian")).is_err());
+        assert!(!start().unwrap().retired);
     }
 
     #[test]

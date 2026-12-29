@@ -997,7 +997,14 @@ impl Database {
                 )?;
                 1
             };
-            require_changed(changed, "VM")
+            require_changed(changed, "VM")?;
+            // Preserve the old OS's audit history without letting its
+            // credentials, retries or panel conflicts follow a fresh disk.
+            transaction.execute(
+                "UPDATE vm_application_installs SET retired=1 WHERE vm_id=?1 AND retired=0",
+                [vm_id],
+            )?;
+            Ok(())
         })
     }
 
@@ -4677,11 +4684,33 @@ pub(crate) fn require_node_open(connection: &Connection) -> AppResult<()> {
     Ok(())
 }
 
+pub(crate) fn require_no_active_installation(connection: &Connection, vm_id: &str) -> AppResult<()> {
+    let active: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM vm_application_installs
+         WHERE vm_id=?1 AND status IN ('queued','running'))",
+        [vm_id],
+        |row| row.get(0),
+    )?;
+    if active {
+        return Err(AppError::Conflict(
+            "wait for the active application installation before replacing the guest disk".into(),
+        ));
+    }
+    Ok(())
+}
+
 // Re-check inside the job transaction. Maintenance can start while a request is
 // validating its inputs. Existing idempotent jobs may still be replayed.
 fn require_job_admission(connection: &Connection, job: &NewJob) -> AppResult<()> {
     match job.kind.as_str() {
-        "vm.create" | "vm.reinstall" => require_node_open(connection),
+        "vm.create" => require_node_open(connection),
+        "vm.reinstall" => {
+            require_node_open(connection)?;
+            if let Some(vm_id) = job.vm_id.as_deref() {
+                require_no_active_installation(connection, vm_id)?;
+            }
+            Ok(())
+        }
         "vm.power" => match job.payload.get("action").and_then(Value::as_str) {
             Some("shutdown" | "force-off" | "suspend") => Ok(()),
             _ => require_node_open(connection),

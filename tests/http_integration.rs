@@ -470,7 +470,7 @@ async fn legacy_traffic_contracts_survive_upgrade_restarts_and_default_changes()
     assert!(traffic::create_limit(state, Some(0)).is_err());
     assert_eq!(traffic::create_limit(state, Some(17)).unwrap(), Some(17));
     for (id, limit, used) in contracts {
-        let status = traffic::reconcile_vm(state, id, true).await.unwrap();
+        let status = traffic::reconcile_vm(state, id).await.unwrap();
         assert_eq!(status.unlimited, limit.unwrap_or(0) == 0);
         assert_eq!(status.used_bytes, used as u64);
         assert!(!status.network_blocked);
@@ -510,12 +510,12 @@ async fn legacy_traffic_contracts_survive_upgrade_restarts_and_default_changes()
             .assert_status(StatusCode::OK);
         assert_eq!(traffic::create_limit(state, None).unwrap(), Some(98765));
         assert_eq!(traffic::create_limit(state, Some(0)).is_ok(), allowed);
-        traffic::reconcile_all(state, false).await.unwrap();
+        traffic::reconcile_all(state).await.unwrap();
     }
     let Fixture { _root: root, app, state, .. } = fixture;
     drop((app, state));
     let reopened = Fixture::open(root).await;
-    traffic::reconcile_all(&reopened.state, true).await.unwrap();
+    traffic::reconcile_all(&reopened.state).await.unwrap();
     assert_eq!(reopened.state.db.list_vms().unwrap().len(), contracts.len());
     assert_eq!(traffic::create_limit(&reopened.state, None).unwrap(), Some(98765));
     for (id, limit, used) in contracts {
@@ -1096,6 +1096,18 @@ async fn complete_http_management_and_customer_lifecycle() {
     let media = media.json();
     assert_eq!(media["name"], vm_name);
     assert_eq!(media["autostart"], true);
+    assert_eq!(media["can_autostart"], true);
+    let editor = fixture.admin_json(&admin, Method::POST, "/api/v1/api-keys",
+        json!({"name":"general-editor", "permissions":["vms:read", "vms:edit"], "ip_allowlist":[]})).await;
+    editor.assert_status(StatusCode::CREATED);
+    let editor = editor.json()["key"].as_str().unwrap().to_owned();
+    assert_eq!(fixture.bearer_get(&editor, &media_path).await.json()["can_autostart"], false);
+    let vm_path = format!("/api/v1/vms/{vm_id}");
+    fixture.bearer_json(&editor, Method::PATCH, &vm_path, json!({"autostart":false}))
+        .await.assert_status(StatusCode::FORBIDDEN);
+    fixture.bearer_json(&editor, Method::PATCH, &vm_path, json!({"autostart":true}))
+        .await.assert_status(StatusCode::OK);
+    assert!(fixture.state.hypervisor.get_vm(vm_name).await.unwrap().autostart);
     let images = media["images"].as_array().unwrap();
     assert!(images.iter().any(|image| image["id"] == uploaded_iso_id));
     assert!(images.iter().all(|image| image["id"] != local_iso_id));
@@ -1351,7 +1363,7 @@ async fn complete_http_management_and_customer_lifecycle() {
             },
         )
         .unwrap();
-    let blocked = traffic::reconcile_vm(&fixture.state, &vm_id, false)
+    let blocked = traffic::reconcile_vm(&fixture.state, &vm_id)
         .await
         .unwrap();
     assert!(blocked.exceeded);

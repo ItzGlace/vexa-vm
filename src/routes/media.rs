@@ -128,8 +128,10 @@ pub async fn list(
                 "protected":drive.source.is_some() && image_id.is_none()})
         })
         .collect::<Vec<_>>();
+    let can_autostart = auth.allows("vms:edit") && auth.allows("vms:power") && !busy
+        && (info.autostart || crate::hypervisor::nics::private_bindings(&state.db, &vm.id)?.is_empty());
     Ok(Json(json!({"name":vm.name,"drives":drives,"images":images,
-        "autostart":info.autostart,"can_autostart":auth.allows("vms:edit") && !busy,
+        "autostart":info.autostart,"can_autostart":can_autostart,
         "stopped":stopped,"busy":busy,
         "can_change":stopped && !busy && auth.allows("vms:reinstall") && auth.allows("isos:read")
     })))
@@ -262,6 +264,16 @@ pub(super) async fn patch_vm(
         return state.db.patch_vm(&vm.id, patch);
     };
     auth.require("vms:edit")?;
+    if !auth.allows("vms:power") {
+        if enabled != vm.autostart {
+            return Err(AppError::Forbidden);
+        }
+        // Old forms may echo the stored value. Strip it even when it matches:
+        // a concurrent edit or out-of-band libvirt change must survive.
+        let mut other_edits = patch.clone();
+        other_edits.autostart = None;
+        return state.db.patch_vm(&vm.id, &other_edits);
+    }
     let _guard = AUTOSTART.lock().await;
     let uuid = domain(vm)?;
     if busy(state, vm)? {
