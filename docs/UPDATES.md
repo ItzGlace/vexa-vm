@@ -93,7 +93,11 @@ The bundled release workflow expects the PEM private key encoded as base64 in th
 Actions secret `VEXA_RELEASE_PRIVATE_KEY_B64`, and the public key label in the repository variable
 `VEXA_RELEASE_KEY_ID`. Protect the release environment with required reviewers. The workflow refuses
 to publish a tagged release when either value is missing or malformed, generates the manifest from
-the built archive, signs it, and uploads the manifest and signature beside the release archive.
+the built archive, signs it, verifies the envelope, and uploads the manifest, signature and
+`vexa-vm-release-public.pem` beside the release archive. Compare the public key against a
+previously trusted copy. A key downloaded with an artifact cannot establish the publisher's
+identity by itself. From 0.3.0 onward, the publisher can use the same public key to verify
+the signature on a previous release when the key ID has not changed.
 
 Release builds pin the declared Rust 1.75.0 toolchain, use `npm ci` with `package-lock.json`, require
 committed root and Guest Tools Cargo lockfiles, and pass `--locked` to every Rust test/build command.

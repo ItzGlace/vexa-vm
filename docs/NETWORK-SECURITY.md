@@ -120,6 +120,31 @@ down in both the live domain and persistent definition. The durable enforcement 
 after restart and VM lifecycle operations. Increasing/removing the allowance, or an explicit traffic
 reset, restores only a link that Vexa-VM itself disabled.
 
+### Upgrading nodes with existing allowances
+
+The 0.1.7 enforcement change applied the node default during each sweep whenever
+the node disallowed unlimited traffic and a VM had a zero or null allowance. On
+nodes without a positive default this wrote 1 TiB (1,099,511,627,776 bytes).
+An older resource editor could also round a fractional GiB when saving other
+fields. Starting with 0.3.0, reconciliation reads the stored allowance without
+changing it. The editor sends the allowance only when it changes.
+
+The node default applies to **creation only**. New installations start with
+1 TiB. Legacy defaults remain as stored. If an older node has no positive
+default and disallows new unlimited allowances, specify a positive value at
+creation or set a new default in Network. Only a signed-in super administrator
+can enable new unlimited allowances. Turning that setting off preserves
+existing unlimited VMs.
+
+If an earlier release already wrote 1 TiB, compare the affected VM IDs with a
+pre-upgrade database backup or a trusted billing record. A legitimate 1 TiB
+allowance looks identical, so the upgrade never guesses which to restore. In
+the VM resource editor, restore only the verified allowance. For an exact byte
+value, use `PATCH /api/v1/vms/{id}` with only `traffic_limit_bytes`. Check
+`traffic_used_bytes` before and after. Lowering the limit to or below usage
+can immediately disconnect the guest. Leave **Reset traffic usage** untouched
+unless you intend to begin a new accounting period.
+
 ## Disk protection and lifecycle controls
 
 The deletion lock and snapshot-before-reinstall switches are off by default. A deletion-locked VM

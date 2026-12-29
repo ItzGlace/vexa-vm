@@ -55,8 +55,14 @@ jobs:
           set -Eeuo pipefail
           mkdir dist
           gh release download "${{ steps.release.outputs.tag }}" \
-            --pattern 'vexa-vm_*_amd64.deb' --dir dist
+            --pattern 'vexa-vm_*_amd64.deb' --pattern 'vexa-vm_*_amd64.deb.sha256' --dir dist
           test "$(find dist -maxdepth 1 -name '*.deb' | wc -l)" -eq 1
+          cd dist
+          tag="${{ steps.release.outputs.tag }}"
+          version="${tag#v}"
+          deb="vexa-vm_${version}_amd64.deb"
+          [[ "$(cat -- "$deb.sha256")" == "$(sha256sum -- "$deb")" ]]
+          [[ "$(dpkg-deb -f "$deb" Version)" == "$version" ]]
 
       - name: Install repository tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends apt-utils dpkg-dev gnupg

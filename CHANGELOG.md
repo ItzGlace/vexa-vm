@@ -3,6 +3,35 @@
 All notable changes to Vexa-VM are documented here. The project follows Semantic Versioning after
 the first stable release.
 
+## 0.3.0 - 2026-12-29
+
+### Upgrade and data preservation
+
+- Read the [upgrade checklist](docs/UPGRADE-0.3.md) before the maintenance window.
+- Keep existing unlimited, zero and finite allowances and their counters unchanged. Only omitted values on new VM requests inherit the node default. Editing another resource no longer rounds or resends quota bytes.
+- A previous release could persist 1 TiB over an unlimited allowance during reconciliation. Review affected records against billing records or a trusted backup before correcting them. Genuine 1 TiB limits remain valid.
+- Upgrade SQLite from schema 11 to 12 using one transaction for the new tables. Preserve the master key and take a database backup before upgrading. An older binary requires its matching database.
+- Keep existing domain definitions. The new creation profiles do not rewrite existing guest hardware.
+
+### Console and workspace
+
+- Anchor the framebuffer in grid row three. Reapply fit after toolbar, viewport, orientation and fullscreen changes. Test the bundled noVNC client against a local RFB peer in Chrome.
+- Introduce the Vexa VM pointer mark, two themes, keyboard search, compact navigation and responsive layouts throughout administration and customer self-service.
+- Add sortable inventory, filters, paging, bulk confirmation, clearer charts, activity history and VM tags and encrypted notes. Escape cancels repeated confirmations.
+
+### Guest management
+
+- Add host capability discovery, CPU topology and pinning, hotplug slots, NUMA placement, firmware, TPM, disk and VirtIO queue options. Enforce resource limits on growth.
+- Add isolated private adapters, per-interface counters, link inspection, VLAN and MTU validation, directional rates and stale-address checks.
+- Add checked image presets, offline ISO changes, persistent autostart and opt-in ordered startup. Schedule, retain and verify cold disk backups.
+- Add encrypted guest setup plans, private templates, script status and explicit retries. Offer 19 preview application recipes and nine vendor-guided entries. See [catalog limitations](docs/CATALOG.md).
+- Add node maintenance, opt-in alerts and an optional signed HTTPS webhook. Extend the read-only MCP inventory and API reference.
+
+### Release validation
+
+- Run the isolated panel walkthrough and browser suites in Linux CI. Verify Debian payloads and checksums before publication, verify the signed update envelope, and verify signed APT indexes before deployment.
+- Refresh locked TLS, JSON and web build dependencies. Require a signed manifest for release publication.
+
 ## 0.2.2 - 2026-11-20
 
 ### Fixed

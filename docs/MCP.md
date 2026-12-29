@@ -23,7 +23,7 @@ Authenticated setup/download endpoints require `settings:read`: `GET /api/v1/mcp
 `GET /api/v1/mcp/client`, and `GET /api/v1/mcp/documentation`. They return no credentials and use
 no-store caching. Key creation still uses the existing API-key permission and confirmation form.
 
-If setup remains at “Loading setup details…” on 0.2.1, hard-refresh the browser and update to 0.2.2.
+If setup remains at “Loading setup details…” on 0.2.1, hard-refresh the browser and upgrade to 0.3.0.
 That release loads MCP independently of other Settings probes, gives setup reads a ten-second timeout,
 and offers **Retry setup**. **Open API keys** provides a direct fallback. A permission error means the
 account needs `api_keys:write`; retrying does not grant permissions. The key form rechecks current

@@ -1,6 +1,6 @@
 # Offline account recovery
 
-Vexa 0.2.0 can edit a stopped guest's managed system disk from the hypervisor. No Vexa Guest
+Vexa can edit a stopped guest's managed system disk from the hypervisor. No Vexa Guest
 Tools, QEMU guest agent, known guest password, or working guest network is required. This is
 account reset, not retrieval of the old password. Recovery remains unavailable on the mock backend.
 

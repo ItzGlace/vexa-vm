@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="static/images/vexa-vm-emblem.png" width="112" alt="Vexa-VM emblem">
+  <img src="static/images/mark.svg" width="112" alt="Vexa VM mark">
 </p>
 
-<h1 align="center">Vexa-VM</h1>
+<h1 align="center">Vexa VM</h1>
 
 <p align="center">
   A free, open-source KVM virtualization control panel and API written in Rust.
@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/ItzGlace/vexa-vm/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ItzGlace/vexa-vm/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/ItzGlace/vexa-vm/releases"><img alt="GitHub release" src="https://img.shields.io/github/v/release/ItzGlace/vexa-vm?display_name=tag&sort=semver"></a>
+  <a href="https://github.com/ItzGlace/vexa-vm/releases"><img alt="GitHub release" src="https://img.shields.io/github/v/release/ItzGlace/vexa-vm?display_name=tag&sort=date"></a>
   <a href="LICENSE"><img alt="AGPL-3.0-or-later" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-8b5cf6"></a>
   <a href="https://www.rust-lang.org/"><img alt="Rust 1.75+" src="https://img.shields.io/badge/Rust-1.75%2B-38bdf8?logo=rust"></a>
   <img alt="Linux x86_64" src="https://img.shields.io/badge/platform-Linux%20x86__64-0f172a?logo=linux">
@@ -23,12 +23,16 @@ and audit trail.
 
 It is designed for operators who want a self-hosted, open-source alternative to closed VM
 management panels without assembling a separate frontend, API, job runner, and console proxy.
-Version `0.2.2` manages one KVM node. It is not yet a drop-in replacement for multi-node clustering,
+Version `0.3.0` manages one KVM node. It is not yet a drop-in replacement for multi-node clustering,
 live migration, or distributed storage in Proxmox VE, VMware vSphere, or OpenStack.
 
 ![Vexa-VM node overview](docs/screenshots/overall.png)
 
-## Why Vexa-VM
+## Upgrading to 0.3.0
+
+Read the [upgrade checklist](docs/UPGRADE-0.3.md) before changing a node. This release stops the legacy 1 TiB rewrite. It preserves stored values, including real 1 TiB contracts. Recover an overwritten allowance only from a trusted record. Schema 12 requires a matching database backup for rollback.
+
+## Why Vexa VM
 
 - **Complete VM lifecycle:** create, start, stop, reboot, hard reboot, pause, resume, suspend,
   reinstall, resize, snapshot, protect, and delete guests through the panel or API.
@@ -60,6 +64,8 @@ live migration, or distributed storage in Proxmox VE, VMware vSphere, or OpenSta
 | --- | --- |
 | [![VM inventory](docs/screenshots/virtual-machines.png)](docs/screenshots/virtual-machines.png) | [![Create VM](docs/screenshots/create-virtual-machine.png)](docs/screenshots/create-virtual-machine.png) |
 
+[Application catalog](docs/screenshots/applications.png) · [Mobile dashboard](docs/screenshots/overview-mobile.png) · [Mobile VM details](docs/screenshots/detail-mobile.png) · [Console regression](docs/CONSOLE.md#browser-regression-test)
+
 These images come from the real application running its safe mock backend with documentation-only
 guest records. They contain no production node or customer data.
 
@@ -79,10 +85,10 @@ password exactly once.
 
 ### Debian package
 
-Download `vexa-vm_0.2.2_amd64.deb` from the matching GitHub release, then:
+Download `vexa-vm_0.3.0_amd64.deb` from the matching GitHub release, then:
 
 ```bash
-sudo apt install ./vexa-vm_0.2.2_amd64.deb
+sudo apt install ./vexa-vm_0.3.0_amd64.deb
 ```
 
 ### APT repository
@@ -136,7 +142,8 @@ interface with mock and libvirt implementations. See [Architecture](docs/ARCHITE
 | --- | --- |
 | `/overall` | Host facts, capability checks, health, capacity, live metrics and history |
 | `/vms` | VM inventory, metrics, secrets, networking, lifecycle and customer links |
-| `/vms/create` | Six-step creation workflow for automatic or manual images |
+| `/vms/create` | Guided creation with hardware, network and first-boot options |
+| `/applications` | Guest application catalog, compatibility and installation history |
 | `/network` | IPv4/IPv6 pools, addresses, DNS, speed, quota and protection defaults |
 | `/isos` | Verified ISO/cloud-image catalog and provisioning capabilities |
 | `/logs` | Activity audit and IP abuse evidence records |
@@ -155,18 +162,26 @@ shown once, stored as digests, assigned explicit scopes, and may be limited to s
 npm ci
 npm run build
 npm test
+npm run test:browser
+python3 -m unittest discover -s tests -p test_mcp.py -v
 cargo test --locked --all-targets
+cargo test --locked --manifest-path guest-tools/Cargo.toml --workspace
+cargo build --locked --bins
+node tests/mock_panel.mjs
+./scripts/check-public-release.sh
 cargo build --locked --release --bins
 ```
 
-For a local mock-backend run:
+The browser tests use a locally installed Chrome or Chromium. Set `CHROME_PATH` to its executable. On Linux, install `qemu-utils` to exercise the disposable disk conversion fixture. The panel test creates an isolated database and loopback mock server.
+
+For a local mock-backend run
 
 ```bash
 export VEXA_MASTER_KEY="$(openssl rand -base64 32)"
 export VEXA_BOOTSTRAP_PASSWORD="$(openssl rand -base64 24)"
 export VEXA_PUBLIC_URL=http://127.0.0.1:8080
 export VEXA_SECURE_COOKIES=false
-cargo run
+VEXA_HYPERVISOR=mock cargo run --bin vexa-vm
 ```
 
 Do not use the mock backend as proof that a physical host is ready for provisioning. On a real node,
@@ -174,7 +189,12 @@ review the capability report on **Overall** and complete the storage/network pre
 
 ## Documentation
 
-- [Installation and operations](docs/INSTALL.md)
+- [Installation](docs/INSTALL.md) and [0.3 upgrade and troubleshooting](docs/UPGRADE-0.3.md)
+- [0.3 feature checklist, prerequisites and limitations](docs/FEATURES-0.3.md)
+- [CPU, memory, firmware and disk](docs/HARDWARE.md) and [adapter configuration](docs/INTERFACES.md)
+- [Image templates](docs/IMAGES.md), [optical media](docs/MEDIA.md) and [provisioning](docs/PROVISIONING.md)
+- [Application catalog](docs/CATALOG.md), [job security and retries](docs/APPLICATIONS.md) and [icon notices](docs/APPLICATION-ICONS.md)
+- [Cold backups and sizing templates](docs/BACKUPS.md), [alerts](docs/ALERTS.md) and [maintenance and startup](docs/OPERATIONS.md)
 - [REST API](docs/API.md) and [OpenAPI document](docs/openapi.json)
 - [Security model](docs/SECURITY.md)
 - [Offline Linux and Windows account recovery](docs/RECOVERY.md)
@@ -193,7 +213,7 @@ privately according to [SECURITY.md](SECURITY.md). Good first contributions incl
 image profiles, localized documentation, more host capability probes, ARM64 packaging, and automated
 upgrade/restore testing.
 
-Near-term roadmap items include multi-node inventory, scheduled backups, storage-pool adapters,
+Near-term roadmap items include multi-node inventory, storage-pool adapters,
 cluster-aware placement, live migration, and high-availability orchestration. Roadmap entries are not
 release commitments.
 

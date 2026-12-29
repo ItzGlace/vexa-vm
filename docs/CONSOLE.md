@@ -72,3 +72,7 @@ resize, mobile orientation, desktop fullscreen, keyboard events, VNC clipboard t
 disconnect, retry and expiry. The solid teal test framebuffer is deliberate. Chromium mobile
 emulation does not test physical iOS or Android keyboards, clipboard permission prompts,
 or a production hypervisor.
+
+| Mobile connection, before interaction | Keyboard controls open |
+| --- | --- |
+| ![Visible test framebuffer](screenshots/console-mobile.png) | ![Keyboard tools and visible framebuffer](screenshots/console-tools.png) |

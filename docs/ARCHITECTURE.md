@@ -49,8 +49,9 @@ transactional reservations. The major records are:
 
 All times are UTC Unix seconds. Byte fields are bytes; live network rates are bytes per second, not
 bits per second. The UI converts units at the edge. Traffic usage is combined RX + TX. A zero/null
-traffic quota means unlimited. When sampled usage exceeds a positive quota, the control plane sets
-the primary libvirt interface link down for both the live guest and persistent definition. The
+traffic quota means unlimited. A node default applies only at creation. Reconciliation leaves
+existing allowances and accumulated bytes intact. When sampled usage reaches a positive quota,
+the control plane brings managed links down in both the live and persistent definitions. The
 Vexa-owned enforcement state is durable, is reapplied at startup and after power/reinstall actions,
 and is cleared only after a limit increase/removal or an administrator traffic reset successfully
 restores the link.
@@ -123,6 +124,23 @@ completion signal. Later hostname, password, DNS and SSH-key responses report
 response; otherwise they report a saved/pending value. Manual installer images must configure the
 guest independently: create and reinstall reject a supplied provisioning password, manual creation
 stores none, and a successful manual reinstall clears any prior stored password.
+
+## Node operations in 0.3
+
+Schema 12 adds the tables for secondary adapters, annotations, maintenance, ordered startup,
+guest automation, backups and alerts in one transaction. The application checks SQLite
+`user_version` at startup. See [upgrade and rollback](UPGRADE-0.3.md).
+
+The [hardware](HARDWARE.md) and [adapter](INTERFACES.md) validators combine the requested
+guest allocation with host probes before a new domain is defined. A software upgrade never
+regenerates guest hardware from the new wizard. [Startup ordering](OPERATIONS.md) uses the
+Linux boot ID to distinguish a node reboot from a service restart.
+
+[First-boot plans](PROVISIONING.md) travel on per-guest media. [Application recipes](CATALOG.md)
+are compiled into the service and delivered to a compatible guest by QEMU Guest Agent.
+These operations are separate from the authenticated Vexa Guest Tools channel.
+[Cold exports](BACKUPS.md) flatten an eligible stopped guest disk to an independent QCOW2.
+[Alerts](ALERTS.md) evaluate recent samples and can notify an operator by HTTPS.
 
 ## Metrics
 

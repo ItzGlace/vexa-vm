@@ -476,6 +476,8 @@ Creation options do not reconfigure an existing domain. See [hardware](HARDWARE.
 For an existing VM, PATCH checks every group of fields supplied. Use `vms:edit` for
 hostname, description, timezone, metadata and autostart, `vms:resources:write` for
 vCPUs, memory, disk and network speed, and `vms:traffic:write` for the allowance.
+Changing libvirt autostart also requires `vms:power`. An editor without power
+access can still echo the stored flag without applying it to the domain.
 For media changes submit the exact VM name in `confirmation`, a listed `target`,
 its current `expected_image_id` and the new `image_id`. Supply both ID keys, even
 for empty trays. Refresh the current state on a conflict.
