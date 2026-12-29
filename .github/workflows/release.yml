@@ -99,6 +99,19 @@ jobs:
           (cd dist && sha256sum "vexa-vm-${{ matrix.target }}" > \
             "vexa-vm-${{ matrix.target }}.sha256")
 
+      - name: Verify checksums and Debian payload
+        run: |
+          set -Eeuo pipefail
+          cd dist
+          sha256sum --check ./*.sha256
+          version="$(tar -xOf vexa-vm-*.tar.gz VERSION)"
+          package="vexa-vm_${version}_amd64.deb"
+          [[ "$(dpkg-deb -f "$package" Package)" == vexa-vm ]]
+          [[ "$(dpkg-deb -f "$package" Architecture)" == amd64 ]]
+          [[ "$(dpkg-deb -f "$package" Version)" == "$version" ]]
+          dpkg-deb -x "$package" "$RUNNER_TEMP/verify-deb"
+          cmp "$RUNNER_TEMP/verify-deb/opt/vexa-vm/releases/$version/bin/vexa-vm" "vexa-vm-${{ matrix.target }}"
+
       - uses: actions/upload-artifact@v7
         with:
           name: vexa-vm-${{ matrix.target }}
@@ -188,6 +201,13 @@ jobs:
             --arg signature "${signature_b64}" \
             '{algorithm: "ed25519", key_id: $key_id, signature: $signature}' \
             > "${envelope}"
+
+          # Verify the serialized envelope before exposing either artifact.
+          public_key="dist/vexa-vm-release-public.pem"
+          openssl pkey -in "$private_key" -pubout -out "$public_key"
+          jq -er .signature "$envelope" | base64 --decode > "$signature"
+          openssl pkeyutl -verify -rawin -pubin -inkey "$public_key" \
+            -in "$manifest" -sigfile "$signature"
 
       - name: Explain omitted panel-update manifest
         if: env.RELEASE_PRIVATE_KEY_B64 == '' || env.RELEASE_KEY_ID == ''

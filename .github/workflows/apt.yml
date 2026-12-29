@@ -77,6 +77,13 @@ jobs:
           APT_GPG_KEY_ID: ${{ vars.VEXA_APT_GPG_KEY_ID }}
         run: ./scripts/build-apt-repository.sh dist/*.deb apt-repository
 
+      - name: Verify signed repository before deployment
+        run: |
+          set -Eeuo pipefail
+          cd apt-repository
+          gpgv --keyring "$PWD/vexa-vm-archive-keyring.gpg" dists/stable/InRelease
+          gpgv --keyring "$PWD/vexa-vm-archive-keyring.gpg" dists/stable/Release.gpg dists/stable/Release
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

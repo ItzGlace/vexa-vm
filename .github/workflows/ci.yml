@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release-check/**"]
   pull_request:
 
 permissions:
@@ -28,9 +28,12 @@ jobs:
           npm run build
           npm test
           python3 -m unittest discover -s tests -p test_mcp.py -v
+      - name: Install offline disk test tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends qemu-utils
       - name: Test application and Guest Tools
         run: |
           cargo test --locked --all-targets
           cargo test --locked --manifest-path guest-tools/Cargo.toml --workspace
+          cargo build --locked --bins
       - name: Verify clean public source
         run: ./scripts/check-public-release.sh
