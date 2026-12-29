@@ -1,6 +1,6 @@
 # Admin MCP service
 
-Vexa 0.2.0 ships `docs/mcp/vexa_mcp.py`, a Python 3.10+ MCP server using stdio. Run it on the
+Vexa VM 0.3.0 ships `docs/mcp/vexa_mcp.py`, a Python 3.10+ MCP server using stdio. Run it on the
 administrator's trusted workstation or an isolated support runner. It connects to the existing Vexa
 HTTPS API; it does not open another public port or expose an unauthenticated remote MCP listener.
 The script is included under `docs/mcp` in release archives and Debian installations.
@@ -78,6 +78,9 @@ formats can change; follow the client's current MCP documentation. Protocol nego
 
 | Tool | Purpose | Server-side API permission |
 | --- | --- | --- |
+| `host_hardware` | Inspect online CPUs, available models, topology, firmware and disk queue limits | `host:read` or `vms:create` |
+| `vm_interfaces` | Read links, queues, traffic counters and errors for a single VM | `vms:read` |
+| `application_catalog` | Inspect application requirements and availability | `vms:read` |
 | `admin_request` | Read or change host/VM/network/image/settings/job/update resources through the documented API | Existing permission for each route |
 | `vm_screenshot` | Return a PNG MCP image for console inspection, including graphical BIOS/boot errors | `vms:console:read` |
 | `vm_console_keys` | Send simultaneous Linux `KEY_` codes, e.g. F2, arrows, Enter, Ctrl+Alt+Delete | `vms:console:write` |
@@ -90,6 +93,28 @@ password reveal, direct-console, and recovery paths. Use the dedicated tools for
 operations. The API itself enforces normal authentication, RBAC, source-IP restrictions, rate limits,
 validation, and audit logging. Use [API.md](API.md) and `openapi.json` for paths and body schemas.
 This bridge does not expose administrator/API-key creation or login endpoints.
+
+### Planning a VM with the 0.3.0 bridge
+
+Download the updated Python file and restart your MCP client after upgrading the node. Verify that
+the server reports `0.3.0`. The three new tools are read-only. Call `host_hardware` and
+`application_catalog` with `{}`. Check network options using `admin_request` with
+`{"method":"GET","path":"/api/v1/network/interface-options"}` and `network:read`. For an
+existing guest, call `vm_interfaces` with its inventory UUID in `vm_id`. A null metric means
+the counter was unavailable. Treat simulated or mock results as test data.
+
+For authorized VM creation through `admin_request`, review [the API contract](API.md)
+with the operator. Custom hardware needs `vms:resources:write` in addition to `vms:create`.
+Interface options, explicit MAC addresses and custom bridges need `vms:network:write`.
+Omit `traffic_limit_bytes` to inherit the new-VM default. Omit it on an existing VM to retain
+its allowance. Do not use zero to mean “unchanged”.
+
+Use the administrator panel for guest scripts, provisioning templates, application installs
+and retries, backup schedules, alert settings, status links and VNC links. The bridge rejects
+credential and script fields on generic API writes and filters recognized credential fields
+including `generated_password` from API responses. Retrieve generated credentials through
+the audited panel control with `vms:password:read`. Free-form metadata, guest output and
+screenshots can still contain sensitive data.
 
 By default, writes and SSH are disabled at the process level. To enable authorized API changes,
 set `VEXA_MCP_ALLOW_WRITES=1` and grant only the needed API permissions (e.g. `vms:power`). Every
@@ -173,5 +198,5 @@ the API key before every new SSH session; key revocation does not terminate a se
 
 Run bridge tests with `python3 -m unittest discover -s tests -p test_mcp.py -v`. They exercise the
 actual stdio server and a local authenticated API stub, write gating, URL/route boundaries, redirect
-blocking, and PPM-to-PNG conversion. Real SSH, serial, graphical firmware, and offline disk recovery
+blocking, inventory calls, credential filtering and PPM-to-PNG conversion. Real SSH, serial, graphical firmware, and offline disk recovery
 need an authorized hypervisor test host and disposable guests.

@@ -2,39 +2,106 @@
 {% block title %}Virtual machines{% endblock title %}
 {% block page_id %}vms{% endblock page_id %}
 {% block breadcrumb %}Virtual machines{% endblock breadcrumb %}
+{% block head %}<link rel="stylesheet" href="/static/css/inventory.css?v={{ asset_version }}">{% endblock head %}
 {% block content %}
 <section aria-labelledby="page-title">
-  <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-    <div><p class="text-xs font-normal uppercase tracking-[.22em] text-plasma-300">Compute</p><h1 id="page-title" class="mt-2 text-3xl font-hairline text-white sm:text-4xl">Virtual machines</h1><p id="vm-count-summary" class="mt-2 text-sm text-slate-400">Loading inventory…</p></div>
-    <a href="/vms/create" class="btn-primary"><svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>Create virtual machine</a>
+  <div class="inventory-header">
+    <div><h1 id="page-title">Virtual machines</h1><p id="vm-count-summary">Loading inventory…</p></div>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" class="btn-secondary" data-refresh-vms>
+        <svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current" stroke-width="1.8" aria-hidden="true"><path d="M20 4v6h-6M4 20v-6h6M4.5 10A8 8 0 0 1 18 6l2 3M4 15l2 3a8 8 0 0 0 13.5-4"/></svg>Refresh
+      </button>
+      <a href="/vms/create" class="btn-primary"><svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current" stroke-width="2" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>Create VM</a>
+    </div>
   </div>
 
-  <div class="panel mt-6 p-3 sm:p-4">
-    <div class="flex flex-col gap-3 xl:flex-row xl:items-center">
-      <div class="relative min-w-0 flex-1"><label for="vm-search" class="sr-only">Search virtual machines</label><svg viewBox="0 0 24 24" class="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 fill-none stroke-slate-500" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input id="vm-search" class="field pl-10" type="search" placeholder="Search name, hostname, IP, OS or owner…" autocomplete="off"></div>
+  <div class="panel min-w-0">
+    <div class="flex flex-col gap-2 p-3 lg:flex-row lg:items-center">
+      <div class="relative min-w-0 flex-1">
+        <label for="vm-search" class="sr-only">Search virtual machines</label>
+        <svg viewBox="0 0 24 24" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 fill-none stroke-current text-slate-500" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15 15 5 5"/></svg>
+        <input id="vm-search" class="field !pl-9" type="search" placeholder="Search names, IPs, OS, tags or owners" autocomplete="off">
+      </div>
       <div class="grid grid-cols-2 gap-2 sm:flex">
-        <label><span class="sr-only">State filter</span><select id="vm-state-filter" class="field min-w-36"><option value="">All states</option><option value="running">Running</option><option value="stopped">Stopped</option><option value="paused">Paused</option><option value="building">Building</option><option value="error">Error</option></select></label>
-        <label><span class="sr-only">IP family filter</span><select id="vm-family-filter" class="field min-w-32"><option value="">Any IP</option><option value="ipv4">IPv4</option><option value="ipv6">IPv6</option><option value="dual">Dual stack</option></select></label>
-        <button type="button" class="btn-secondary col-span-2" data-refresh-vms><svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current" stroke-width="1.8"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 9a7 7 0 0 1 11.7-2L20 9M4 15l2.2 2a7 7 0 0 0 11.7-2"/></svg>Refresh</button>
+        <label><span class="sr-only">State filter</span><select id="vm-state-filter" class="field"><option value="">All states</option><option value="running">Running</option><option value="stopped">Stopped</option><option value="paused">Paused</option><option value="building">Building</option><option value="locked">Locked</option><option value="error">Error</option></select></label>
+        <label><span class="sr-only">IP family filter</span><select id="vm-family-filter" class="field"><option value="">Any IP</option><option value="ipv4">IPv4</option><option value="ipv6">IPv6</option><option value="dual">Dual stack</option></select></label>
+        <label class="col-span-2 lg:hidden"><span class="sr-only">Sort virtual machines</span>
+          <select id="vm-sort" class="field">
+            <option value="name">Name (A–Z)</option><option value="-name">Name (Z–A)</option><option value="state">State</option><option value="address">Address</option>
+            <option value="-cpu">Most vCPUs</option><option value="-ramTotal">Most memory</option><option value="-diskTotal">Largest disk</option><option value="-trafficUsed">Highest traffic</option>
+          </select>
+        </label>
       </div>
     </div>
-    <div id="bulk-toolbar" class="mt-3 hidden items-center justify-between gap-3 rounded-xl border border-plasma-400/20 bg-plasma-500/10 px-3 py-2"><p class="text-sm text-plasma-300"><span id="bulk-count">0</span> selected</p><div class="flex gap-2"><button class="btn-secondary py-1.5" data-bulk-action="start">Start</button><button class="btn-secondary py-1.5" data-bulk-action="shutdown">Shut down</button><button class="btn-danger py-1.5" data-bulk-action="delete">Delete</button></div></div>
+    <div id="bulk-toolbar" class="hidden flex-wrap items-center justify-between gap-2 border-t border-white/10 px-3 py-2">
+      <div class="flex items-center gap-3 text-sm"><strong aria-live="polite"><span id="bulk-count">0</span> selected</strong><button class="text-xs text-orbit-300" type="button" data-clear-selection>Clear</button></div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn-secondary" data-bulk-action="start">Start</button>
+        <button type="button" class="btn-secondary" data-bulk-action="reboot">Reboot</button>
+        <button type="button" class="btn-secondary" data-bulk-action="shutdown">Shut down</button>
+        <button type="button" class="btn-danger" data-bulk-action="delete">Delete</button>
+      </div>
+    </div>
+    <div id="bulk-result" class="hidden border-t border-white/10 px-4 py-3 text-sm" role="status">
+      <div class="flex items-center justify-between gap-2"><strong id="bulk-summary"></strong><button type="button" data-dismiss-bulk class="text-xs text-orbit-300">Dismiss</button></div>
+      <ul id="bulk-failures" class="mt-1 space-y-1 break-words text-rose-300"></ul>
+    </div>
+
+    <div id="vms-loading" class="p-4 text-sm text-slate-500" role="status">Loading virtual machines…</div>
+    <div id="vms-error" class="hidden px-4 py-6 text-center" role="alert"><h2>Inventory could not be loaded</h2><p id="vms-error-message" class="mt-2 text-sm text-rose-300"></p><button type="button" class="btn-secondary mt-4" data-refresh-vms>Try again</button></div>
+    <div id="vms-empty" class="hidden p-8 text-center"><h2>No virtual machines yet</h2><p class="mt-2 text-sm text-slate-400">Use a cloud image or installation ISO to create the first guest on this node.</p><a href="/vms/create" class="btn-primary mt-4">Create virtual machine</a></div>
+    <div id="vms-no-results" class="hidden p-8 text-center"><h2>No matching virtual machines</h2><button type="button" class="btn-secondary mt-4" data-clear-vm-filters>Clear filters</button></div>
+
+    <div id="vms-table-wrap" class="hidden overflow-x-auto" role="region" tabindex="0" aria-label="Guest inventory">
+      <table id="vms-table" class="data-table" data-no-enhance>
+        <caption class="sr-only">Virtual machines, assigned resources and usage</caption>
+        <thead><tr>
+          <th scope="col"><input id="select-all-vms" type="checkbox" class="h-4 w-4" aria-label="Select this page of virtual machines"></th>
+          <th scope="col" aria-sort="ascending"><button type="button" data-vm-sort="name">Virtual machine</button></th>
+          <th scope="col"><button type="button" data-vm-sort="state">State</button></th>
+          <th scope="col"><button type="button" data-vm-sort="address">IP address</button></th>
+          <th scope="col"><button type="button" data-vm-sort="cpu">vCPU</button></th>
+          <th scope="col"><button type="button" data-vm-sort="ramTotal">Memory</button></th>
+          <th scope="col"><button type="button" data-vm-sort="diskTotal">Disk</button></th>
+          <th scope="col"><button type="button" data-vm-sort="trafficUsed">Traffic</button></th>
+          <th scope="col"><span class="sr-only">Actions</span></th>
+        </tr></thead>
+        <tbody id="vms-table-body"></tbody>
+      </table>
+    </div>
+    <nav id="vms-pagination" class="hidden flex-wrap items-center justify-between gap-3 border-t border-white/10 px-3 py-2" aria-label="Virtual machine pagination">
+      <p id="vms-page-label" class="text-xs text-slate-500" aria-live="polite"></p>
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="flex items-center gap-2 text-xs text-slate-500">Rows<select id="vms-page-size" class="field"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></label>
+        <button type="button" class="btn-secondary" data-prev-vms>Previous</button>
+        <button type="button" class="btn-secondary" data-next-vms>Next</button>
+      </div>
+    </nav>
   </div>
-
-  <div id="vms-loading" class="mt-6 space-y-3" aria-label="Loading virtual machines"><div class="panel h-24 animate-pulse"></div><div class="panel h-24 animate-pulse"></div><div class="panel h-24 animate-pulse"></div></div>
-  <div id="vms-error" class="panel mt-6 hidden p-8 text-center" role="alert"><span class="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-rose-400/10 text-rose-300">!</span><h2 class="mt-4 text-lg font-normal text-white">Inventory could not be loaded</h2><p id="vms-error-message" class="mt-2 text-sm text-slate-400"></p><button type="button" class="btn-secondary mt-5" data-refresh-vms>Try again</button></div>
-  <div id="vms-empty" class="panel mt-6 hidden p-8 text-center sm:p-12"><span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-orbit-400/15 to-nebula-500/15 text-orbit-300" aria-hidden="true"><svg viewBox="0 0 24 24" class="h-7 w-7 fill-none stroke-current" stroke-width="1.5"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg></span><h2 class="mt-4 text-xl font-extralight text-white">No virtual machines yet</h2><p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-400">Create your first KVM guest and assign compute, storage, dual-stack networking and an installation image.</p><a href="/vms/create" class="btn-primary mt-6">Create virtual machine</a></div>
-  <div id="vms-no-results" class="panel mt-6 hidden p-8 text-center"><h2 class="text-lg font-normal text-white">No matching virtual machines</h2><p class="mt-2 text-sm text-slate-400">Clear the filters or try a broader search.</p><button type="button" class="btn-secondary mt-5" data-clear-vm-filters>Clear filters</button></div>
-
-  <div id="vms-table-wrap" class="table-shell mt-6 hidden overflow-x-auto">
-    <table class="data-table min-w-[1320px]">
-      <caption class="sr-only">Virtual machines, assigned resources and live usage</caption>
-      <thead><tr><th class="w-12"><input id="select-all-vms" type="checkbox" class="h-4 w-4 rounded border-white/20 bg-white/5 text-plasma-500" aria-label="Select all visible virtual machines"></th><th scope="col">Virtual machine</th><th scope="col">Addresses</th><th scope="col">Compute</th><th scope="col">Storage</th><th scope="col">Network &amp; traffic</th><th scope="col">DNS &amp; access</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
-      <tbody id="vms-table-body"></tbody>
-    </table>
-  </div>
-  <div id="vms-card-list" class="mt-6 hidden space-y-4 lg:hidden"></div>
-
-  <nav id="vms-pagination" class="mt-6 hidden items-center justify-between gap-4" aria-label="Virtual machine pagination"><p id="vms-page-label" class="text-xs text-slate-500"></p><button type="button" class="btn-secondary" data-load-more-vms>Load more</button></nav>
+  <dialog id="vm-secret-dialog" class="panel w-[min(28rem,calc(100%-2rem))]" aria-labelledby="vm-secret-title">
+    <form method="dialog">
+      <div class="inventory-bar"><h2 id="vm-secret-title">Guest password</h2></div>
+      <div class="space-y-3 p-4"><code id="vm-secret-value" class="block whitespace-pre-wrap break-all"></code><p class="text-xs text-slate-500">This window closes after 30 seconds.</p></div>
+      <div class="flex justify-end gap-2 border-t border-white/10 p-4">
+        <button class="btn-secondary" value="close" autofocus>Close</button>
+        <button class="btn-primary" value="copy">Copy &amp; close</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="bulk-confirm" class="panel w-[min(32rem,calc(100%-2rem))]" aria-labelledby="bulk-title">
+    <form method="dialog">
+      <div class="inventory-bar"><h2 id="bulk-title">Review operations</h2></div>
+      <div class="space-y-3 p-4">
+        <p id="bulk-message" class="text-sm text-slate-400"></p>
+        <ul id="bulk-targets" class="max-h-44 divide-y divide-white/10 overflow-y-auto text-sm"></ul>
+        <label id="bulk-phrase-wrap" class="hidden"><span class="label">Type <strong id="bulk-phrase-label"></strong> to continue</span><input id="bulk-phrase" class="field" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <div class="flex justify-end gap-2 border-t border-white/10 p-4">
+        <button type="submit" class="btn-secondary" value="cancel" autofocus>Cancel</button>
+        <button type="submit" id="bulk-submit" class="btn-primary" value="confirm">Confirm</button>
+      </div>
+    </form>
+  </dialog>
 </section>
 {% endblock content %}
+{% block scripts %}<script src="/static/js/inventory.js?v={{ asset_version }}" defer></script>{% endblock scripts %}

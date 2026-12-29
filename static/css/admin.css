@@ -1,0 +1,64 @@
+/* Settings sections and the installation image library. */
+.settings-header {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px}
+.settings-layout {display:grid;grid-template-columns:190px minmax(0,1fr);align-items:start;gap:18px;margin-top:16px}
+.settings-menu {position:sticky;top:72px;max-height:calc(100dvh - 88px);overflow:auto}
+.settings-group {display:grid;gap:2px}
+.settings-group + .settings-group {border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.settings-group > span {font-size:11px;text-transform:uppercase;font-weight:600;letter-spacing:.07em;color:var(--muted);padding:4px 11px}
+.settings-group > button {position:relative;white-space:nowrap;min-height:35px;text-align:left;padding:6px 11px;font-size:13px;font-weight:500;border-radius:5px;color:var(--text)}
+.settings-group > button:hover {background:var(--subtle)}
+.settings-group > button[aria-current] {background:var(--accent-soft);color:var(--accent);font-weight:600}
+.settings-group > button[aria-current]::before {content:"";position:absolute;left:0;top:6px;bottom:6px;width:3px;border-radius:2px;background:currentColor}
+.settings-group > button:focus-visible {outline-offset:-2px}
+.settings-content {display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.settings-content :is(dd,code), #admins-list, #updates-components {overflow-wrap:anywhere}
+.settings-content dd {min-width:0}
+.settings-content pre {background:var(--subtle);color:var(--text)}
+.settings-content [data-settings-form][data-dirty="true"] > div:last-child::before {content:"Unsaved changes";margin-right:auto;align-self:center;font-size:12px;color:var(--warning)}
+.settings-content :is([data-settings-panel],#account-form) {scroll-margin-top:72px}
+.settings-content :is([data-settings-panel="general"],[data-settings-panel="console"],[data-settings-panel="virtualization"],[data-settings-panel="network"],[data-settings-form="security"]) > div:last-child,
+#account-form > div:last-child {padding-top:14px;border-top:1px solid var(--line);flex-wrap:wrap;gap:8px}
+.settings-content [data-node-maintenance]:empty {display:none}
+.settings-content [data-admin-row] label {min-width:0}
+.settings-content :is([data-admin-permission],input[type="checkbox"]), .scope-list input {flex-shrink:0}
+.settings-content [data-admin-role] {min-width:0;width:100%}
+.settings-content .settings-error {color:var(--danger);font-size:13px;padding:12px 0}
+.mcp-steps li {border-bottom:1px solid var(--line);padding:16px 0}
+.mcp-steps li:last-child {border:0;padding-bottom:0}
+.mcp-steps h3 {font-weight:600}
+.mcp-steps code {font-size:12px;background:var(--subtle);border:1px solid var(--line);padding:1px 4px;border-radius:3px}
+.scope-filter {display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.scope-filter label {flex:1 1 130px}
+.scope-filter output {font-size:12px;color:var(--muted)}
+.scope-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow-y:auto;max-height:min(36vh,310px);border:1px solid var(--line);border-radius:6px;align-items:stretch}
+.scope-list label:not([hidden]) {display:flex;align-items:flex-start;gap:9px;cursor:pointer;padding:9px;font-size:13px;line-height:1.4}
+.scope-list label input {margin-top:2px}
+.scope-list code {display:block;color:var(--muted);font-size:11px}
+.scope-list label:has(:checked),.image-sources label:has(:checked){background:var(--accent-soft);color:var(--accent)}
+.scope-list label:hover {box-shadow:inset 0 0 0 1px var(--line)}
+.scope-list label:has(:disabled) {cursor:not-allowed;color:var(--muted);opacity:1;background:var(--subtle)}
+.scope-list label:has(:disabled) code::after {content:" · unavailable";font:11px system-ui}
+.scope-list label[hidden]{display:none}
+#api-keys-list details, #image-grid details {max-width:22rem;white-space:normal;overflow-wrap:anywhere;font-size:12px}
+#api-keys-list summary, #image-grid summary {cursor:pointer;color:var(--accent);white-space:nowrap;font-size:12px}
+#image-grid td:first-child {min-width:12rem;max-width:24rem;white-space:normal;overflow-wrap:anywhere}
+#image-grid .media-facts {margin-top:6px;line-height:1.7;min-width:13rem}
+#image-grid .media-facts dd {color:var(--muted)}
+#image-grid progress {accent-color:var(--accent);display:block;max-width:100px;margin-top:4px}
+#host-filesystems meter {display:block;width:100%;margin-top:2px}
+.image-sources {display:flex;flex-wrap:wrap;gap:6px}
+.image-sources label {min-height:34px;display:flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid var(--line);border-radius:5px;cursor:pointer;font-size:13px;line-height:16px}
+.image-sources label:has(:checked) {border-color:var(--accent)}
+.image-sources input {accent-color:var(--accent)}
+@media(max-width:900px) {
+  .settings-layout {grid-template-columns:minmax(0,1fr);gap:12px}
+  .settings-menu {display:flex;position:static;border-bottom:1px solid var(--line);padding-bottom:6px;gap:5px}
+  .settings-group {display:flex}
+  .settings-group + .settings-group {border-top:0;border-left:1px solid var(--line);margin:0;padding:0 0 0 5px}
+  .settings-group > span {display:none}
+}
+@media(max-width:630px) {
+  .scope-list {grid-template-columns:1fr}
+  .settings-content .badge {max-width:100%;white-space:normal}
+  .settings-content .flex.items-start.justify-between {flex-wrap:wrap}
+}

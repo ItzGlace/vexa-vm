@@ -1,45 +1,102 @@
 {% extends "base.html" %}
-{% block title %}Overall{% endblock title %}
+{% block title %}Node overview{% endblock title %}
 {% block page_id %}overall{% endblock page_id %}
-{% block breadcrumb %}Overall{% endblock breadcrumb %}
+{% block breadcrumb %}Overview{% endblock breadcrumb %}
+{% block head %}<link rel="stylesheet" href="/static/css/inventory.css?v={{ asset_version }}">{% endblock head %}
 {% block content %}
 <section aria-labelledby="page-title">
-  <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-    <div><p class="text-xs font-normal uppercase tracking-[.22em] text-orbit-300">Control center</p><h1 id="page-title" class="mt-2 text-3xl font-hairline text-white sm:text-4xl">Node overview</h1><p id="overview-subtitle" class="mt-2 text-sm text-slate-400">Detecting hardware and live capacity…</p></div>
-    <div class="flex flex-wrap gap-2"><button type="button" class="btn-secondary" data-refresh-page><svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current" stroke-width="1.8"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 9a7 7 0 0 1 11.7-2L20 9M4 15l2.2 2a7 7 0 0 0 11.7-2"/></svg>Refresh</button><a href="/vms/create" class="btn-primary">Create VM</a></div>
+  <div class="inventory-header">
+    <div><h1 id="page-title">Node overview</h1><p id="overview-subtitle">Reading host inventory…</p></div>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" class="btn-secondary" data-overview-refresh>
+        <svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current" stroke-width="1.8" aria-hidden="true"><path d="M20 4v6h-6M4 20v-6h6M4.5 10A8 8 0 0 1 18 6l2 3M4 15l2 3a8 8 0 0 0 13.5-4"/></svg>Refresh
+      </button>
+      <a href="/vms/create" class="btn-primary"><svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current" stroke-width="2" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>Create VM</a>
+    </div>
   </div>
+  <div id="overview-alerts" class="space-y-2" aria-live="polite"></div>
+  <section id="alert-feed" class="panel mb-4" hidden></section>
 
-  <div id="overview-alerts" class="mt-6 space-y-3" aria-live="polite"></div>
+  <dl class="panel metric-strip" aria-label="Host metrics">
+    <div>
+      <dt><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg>CPU usage</dt>
+      <dd id="metric-cpu">—</dd>
+      <dd><div class="metric-track" aria-label="CPU usage"><div id="metric-cpu-bar" class="metric-fill w-0"></div></div><span id="metric-cpu-detail">—</span></dd>
+    </div>
+    <div>
+      <dt><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="12" rx="2"/><path d="M6 9v4m4-4v4m4-4v4m4-4v4M5 17v3m4-3v3m6-3v3m4-3v3"/></svg>Memory</dt>
+      <dd id="metric-memory">—</dd>
+      <dd><div class="metric-track" aria-label="Memory usage"><div id="metric-memory-bar" class="metric-fill w-0"></div></div><span id="metric-memory-detail">—</span></dd>
+    </div>
+    <div>
+      <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 14 6 5h12l4 9M6 16h.5m3.5 0h.5"/><rect x="2" y="12" width="20" height="8" rx="2"/></svg>Storage</dt>
+      <dd id="metric-storage">—</dd>
+      <dd><div class="metric-track" aria-label="Disk usage"><div id="metric-storage-bar" class="metric-fill w-0"></div></div><span id="metric-storage-detail">—</span></dd>
+    </div>
+    <div>
+      <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v17l-5-5m5 5 5-5M17 21V4l-5 5m5-5 5 5"/></svg>Throughput</dt>
+      <dd id="metric-network">—</dd>
+      <dd class="flex flex-wrap gap-x-3 gap-y-1"><span>RX <strong id="metric-rx">—</strong></span><span>TX <strong id="metric-tx">—</strong></span></dd>
+    </div>
+  </dl>
 
-  <div class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Host metrics">
-    <article class="card"><div class="flex items-start justify-between"><div><p class="text-xs font-normal uppercase tracking-widest text-slate-500">CPU load</p><p id="metric-cpu" class="mt-3 text-3xl font-hairline text-white">—</p></div><span class="rounded-xl bg-orbit-400/10 p-2 text-orbit-300">CPU</span></div><div class="metric-track mt-5"><div id="metric-cpu-bar" class="metric-fill w-0"></div></div><p id="metric-cpu-detail" class="mt-2 text-xs text-slate-500">Measured usage</p></article>
-    <article class="card"><div class="flex items-start justify-between"><div><p class="text-xs font-normal uppercase tracking-widest text-slate-500">Memory</p><p id="metric-memory" class="mt-3 text-3xl font-hairline text-white">—</p></div><span class="rounded-xl bg-plasma-400/10 p-2 text-plasma-300">RAM</span></div><div class="metric-track mt-5"><div id="metric-memory-bar" class="metric-fill w-0"></div></div><p id="metric-memory-detail" class="mt-2 text-xs text-slate-500">Measured usage</p></article>
-    <article class="card"><div class="flex items-start justify-between"><div><p class="text-xs font-normal uppercase tracking-widest text-slate-500">Storage</p><p id="metric-storage" class="mt-3 text-3xl font-hairline text-white">—</p></div><span class="rounded-xl bg-nebula-400/10 p-2 text-nebula-300">Disk</span></div><div class="metric-track mt-5"><div id="metric-storage-bar" class="metric-fill w-0"></div></div><p id="metric-storage-detail" class="mt-2 text-xs text-slate-500">Physical usage</p></article>
-    <article class="card"><div class="flex items-start justify-between"><div><p class="text-xs font-normal uppercase tracking-widest text-slate-500">Network now</p><p id="metric-network" class="mt-3 text-3xl font-hairline text-white">—</p></div><span class="rounded-xl bg-sky-400/10 p-2 text-orbit-300">NET</span></div><div class="mt-5 flex gap-4 text-xs"><span><span class="text-slate-600">RX</span> <span id="metric-rx" class="text-slate-300">—</span></span><span><span class="text-slate-600">TX</span> <span id="metric-tx" class="text-slate-300">—</span></span></div><p id="metric-network-detail" class="mt-2 text-xs text-slate-500">Across detected interfaces</p></article>
-  </div>
-
-  <div class="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(19rem,.75fr)]">
-    <article class="panel p-5 sm:p-6" aria-labelledby="performance-title">
-      <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 id="performance-title" class="text-lg font-extralight text-white">Performance</h2><p id="performance-range-label" class="mt-1 text-xs text-slate-500">Last 24 hours</p></div><div class="flex rounded-xl border border-white/10 bg-white/[.025] p-1" role="group" aria-label="Metric range"><button class="rounded-lg px-3 py-1.5 text-xs text-slate-500 hover:text-white" data-range="1h" aria-pressed="false">1h</button><button class="rounded-lg bg-white/10 px-3 py-1.5 text-xs text-white" data-range="24h" aria-pressed="true">24h</button><button class="rounded-lg px-3 py-1.5 text-xs text-slate-500 hover:text-white" data-range="7d" aria-pressed="false">7d</button></div></div>
-      <figure class="mt-5"><div id="performance-chart" class="grid h-64 place-items-center rounded-xl border border-white/[.06] bg-slate-950/35"><div class="text-center"><div class="skeleton mx-auto h-3 w-40"></div><div class="skeleton mx-auto mt-3 h-3 w-24"></div></div></div><figcaption id="performance-summary" class="mt-3 text-xs text-slate-500">Waiting for the first metrics sample.</figcaption></figure>
-    </article>
-
-    <aside class="panel p-5 sm:p-6" aria-labelledby="capacity-title">
-      <div class="flex items-center justify-between"><h2 id="capacity-title" class="text-lg font-extralight text-white">Capacity</h2><a href="/vms" class="text-xs font-normal text-orbit-300 hover:text-white">View VMs</a></div>
-      <div class="mt-5 space-y-5">
-        <div><div class="flex justify-between text-sm"><span class="text-slate-400">Allocated vCPU</span><span id="capacity-cpu" class="font-normal text-slate-200">—</span></div><div class="metric-track mt-2"><div id="capacity-cpu-bar" class="metric-fill w-0"></div></div></div>
-        <div><div class="flex justify-between text-sm"><span class="text-slate-400">Allocated memory</span><span id="capacity-memory" class="font-normal text-slate-200">—</span></div><div class="metric-track mt-2"><div id="capacity-memory-bar" class="metric-fill w-0"></div></div></div>
-        <div><div class="flex justify-between text-sm"><span class="text-slate-400">IP addresses</span><span id="capacity-ips" class="font-normal text-slate-200">—</span></div><div class="metric-track mt-2"><div id="capacity-ips-bar" class="metric-fill w-0"></div></div></div>
+  <div class="overview-columns mt-4">
+    <article class="panel min-w-0" aria-labelledby="performance-title">
+      <div class="inventory-bar">
+        <h2 id="performance-title">Performance</h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <label><span class="sr-only">Host metric</span><select class="field" id="performance-series"><option value="compute">CPU &amp; memory</option><option value="network">Network</option><option value="disk">Disk I/O</option></select></label>
+          <div class="range-switch" role="group" aria-label="History range">
+            <button type="button" data-range="1h" aria-pressed="false">1h</button>
+            <button type="button" data-range="24h" aria-pressed="true">24h</button>
+            <button type="button" data-range="7d" aria-pressed="false">7d</button>
+          </div>
+        </div>
       </div>
-      <dl class="mt-6 grid grid-cols-3 gap-2 border-t border-white/[.07] pt-5 text-center"><div><dt class="text-[10px] uppercase tracking-wider text-slate-600">Running</dt><dd id="vm-running" class="mt-1 text-xl font-extralight text-emerald-300">—</dd></div><div><dt class="text-[10px] uppercase tracking-wider text-slate-600">Stopped</dt><dd id="vm-stopped" class="mt-1 text-xl font-extralight text-slate-300">—</dd></div><div><dt class="text-[10px] uppercase tracking-wider text-slate-600">Issues</dt><dd id="vm-issues" class="mt-1 text-xl font-extralight text-rose-300">—</dd></div></dl>
+      <figure class="px-4 py-3">
+        <div id="performance-chart" class="grid h-56 min-w-0 place-items-center" aria-describedby="performance-summary"><div class="skeleton h-3 w-32"></div></div>
+        <figcaption id="performance-summary" class="mt-2 text-xs text-slate-500">Loading samples…</figcaption>
+      </figure>
+    </article>
+    <aside class="panel flex min-w-0 flex-col" aria-labelledby="capacity-title">
+      <div class="inventory-bar"><h2 id="capacity-title">Allocation</h2><a href="/vms">View VMs</a></div>
+      <div class="grid flex-1 content-evenly gap-4 p-4 text-sm">
+        <div>
+          <div class="flex flex-wrap justify-between gap-x-1"><span class="text-slate-400">vCPU</span><strong id="capacity-cpu">—</strong></div>
+          <div class="metric-track mt-2" aria-label="Allocated virtual CPUs"><div id="capacity-cpu-bar" class="metric-fill w-0"></div></div>
+        </div>
+        <div>
+          <div class="flex flex-wrap justify-between gap-x-1"><span class="text-slate-400">Memory</span><strong id="capacity-memory">—</strong></div>
+          <div class="metric-track mt-2" aria-label="Allocated memory"><div id="capacity-memory-bar" class="metric-fill w-0"></div></div>
+        </div>
+        <div>
+          <div class="flex flex-wrap justify-between gap-x-1"><span class="text-slate-400">IP addresses</span><strong id="capacity-ips">—</strong></div>
+          <div class="metric-track mt-2" aria-label="Assigned IP addresses"><div id="capacity-ips-bar" class="metric-fill w-0"></div></div>
+        </div>
+      </div>
+      <dl class="vm-status-counts" aria-label="Virtual machines">
+        <div><dt>Running</dt><dd id="vm-running" class="text-emerald-300">—</dd></div>
+        <div><dt>Stopped</dt><dd id="vm-stopped">—</dd></div>
+        <div><dt>Issues</dt><dd id="vm-issues">—</dd></div>
+      </dl>
     </aside>
   </div>
 
-  <div class="mt-6 grid gap-6 lg:grid-cols-2">
-    <article class="panel p-5 sm:p-6" aria-labelledby="services-title"><div class="flex items-center justify-between"><h2 id="services-title" class="text-lg font-extralight text-white">Node services</h2><span id="service-health-summary" class="badge border-white/10 text-slate-400">Checking</span></div><div id="service-list" class="mt-4 divide-y divide-white/[.06]"><div class="flex items-center gap-3 py-4"><div class="skeleton h-8 w-8"></div><div class="flex-1"><div class="skeleton h-3 w-32"></div><div class="skeleton mt-2 h-2 w-48"></div></div></div></div></article>
-    <article class="panel p-5 sm:p-6" aria-labelledby="activity-title"><div class="flex items-center justify-between"><h2 id="activity-title" class="text-lg font-extralight text-white">Recent activity</h2><button type="button" class="text-xs font-normal text-orbit-300 hover:text-white" data-refresh-activity>Refresh</button></div><ol id="activity-list" class="mt-4 divide-y divide-white/[.06]"><li class="py-4 text-sm text-slate-500">Loading operations…</li></ol></article>
+  <div class="overview-columns mt-4">
+    <article class="panel min-w-0" aria-labelledby="activity-title">
+      <div class="inventory-bar"><h2 id="activity-title">Recent activity</h2><a href="/logs">Activity log</a></div>
+      <ol id="activity-list" class="inventory-feed"><li class="text-slate-500">Loading operations…</li></ol>
+    </article>
+    <article class="panel min-w-0" aria-labelledby="services-title">
+      <div class="inventory-bar"><h2 id="services-title">Services</h2><span id="service-health-summary" class="badge">Checking</span></div>
+      <ul id="service-list" class="inventory-feed"><li class="text-slate-500">Checking services…</li></ul>
+    </article>
   </div>
 
-  <article class="panel mt-6 p-5 sm:p-6" aria-labelledby="host-facts-title"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2 id="host-facts-title" class="text-lg font-extralight text-white">Detected host</h2><p class="mt-1 text-xs text-slate-500">Values discovered from the running server</p></div><span id="host-detected-at" class="text-xs text-slate-600"></span></div><dl id="host-facts" class="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><div><dt class="text-xs text-slate-500">Hostname</dt><dd class="skeleton mt-2 h-4 w-28"></dd></div><div><dt class="text-xs text-slate-500">Listen address</dt><dd class="skeleton mt-2 h-4 w-36"></dd></div><div><dt class="text-xs text-slate-500">CPU</dt><dd class="skeleton mt-2 h-4 w-32"></dd></div><div><dt class="text-xs text-slate-500">Memory</dt><dd class="skeleton mt-2 h-4 w-24"></dd></div></dl></article>
+  <article class="panel mt-4" aria-labelledby="host-facts-title">
+    <div class="inventory-bar"><h2 id="host-facts-title">Host details</h2><span id="host-detected-at" class="text-xs text-slate-500"></span></div>
+    <dl id="host-facts" class="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4"><div class="skeleton h-4 w-28"></div></dl>
+  </article>
 </section>
 {% endblock content %}
+{% block scripts %}<script defer src="/static/js/alerts.js?v={{ asset_version }}"></script>{% endblock scripts %}

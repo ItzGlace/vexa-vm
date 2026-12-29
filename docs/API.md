@@ -1,8 +1,8 @@
-# Vexa-VM API
+# Vexa VM API
 
 Vexa-VM exposes a versioned administrator API at `/api/v1` and a deliberately
 smaller customer API at `/api/public`. The browser panel uses the same service
-layer, but its HTML routes (`/overall`, `/vms`, `/network`, `/isos`, `/settings`
+layer, but its HTML routes (`/overall`, `/vms`, `/network`, `/isos`, `/applications`, `/settings`
 and `/docs`) are not API endpoints.
 
 The machine-readable OpenAPI 3.1 contract is in [`openapi.json`](openapi.json).
@@ -54,7 +54,12 @@ and one or more scopes:
 |---|---|
 | `host:read` | Host inventory and host metrics |
 | `vms:read` | VM inventory, configuration and metrics |
-| `vms:write` | Create, edit and delete VMs; resource changes |
+| `vms:create`, `vms:edit`, `vms:delete` | Create VMs, change general settings or delete VMs respectively |
+| `vms:resources:write` | Change CPU, RAM, disk or port speed and select custom hardware |
+| `vms:network:write` | Select custom NICs, MAC or bridge, change guest DNS or configure VM firewall policy |
+| `vms:traffic:write` | Change an existing quota or explicitly reset usage |
+| `vms:snapshots:write` | Create, revert or delete snapshots |
+| `vms:write` | Legacy broad VM grant, excluding offline recovery and direct console reads and writes |
 | `vms:power` | Start, stop, reboot, reset, suspend and resume |
 | `vms:reinstall` | Reinstall a VM from an enabled ISO/image |
 | `vms:password:read` | Reveal a recoverable guest password |
@@ -69,7 +74,7 @@ and one or more scopes:
 | `updates:read` | Signed-update capability, verification, staging and queue status |
 | `updates:write` | Check signed releases and stage components; activation and rollback approval additionally require a `super_admin` browser session |
 | `jobs:read`, `jobs:write` | Job status and cancellation |
-| `*` | Every administrator operation; reserve for super administrators |
+| `*` | All grantable scopes. Session-only operations still require a qualifying browser session. |
 
 Roles place an upper bound on key scopes: `super_admin` can grant all scopes,
 `admin` cannot create a more privileged administrator, and `read_only` can use
@@ -314,10 +319,21 @@ explicitly says `_mbps`. Percentages range from 0 through 100.
 
 `traffic_used_bytes` is accounting data sampled from the VM's cumulative RX
 and TX interface counters. Counter resets are treated as zero delta. A null or
-zero `traffic_limit_bytes` is unlimited. Once sampled usage exceeds a positive
+zero `traffic_limit_bytes` is unlimited. Once sampled usage reaches a positive
 limit, Vexa-VM sets the VM's primary libvirt link down in both the live and
 persistent domain. Raising/removing the limit or calling the traffic reset
 endpoint restores only a link that Vexa-VM previously disabled.
+
+On creation, omit `traffic_limit_bytes` to inherit the node default. An explicit
+zero or null requests unlimited traffic. A node that disallows new unlimited
+allowances rejects that request with HTTP 403. If an older node has no positive
+default and unlimited traffic is disabled, supply a positive allowance in bytes
+or configure the node's default first. A server will never substitute 1 TiB for
+an explicit unlimited request.
+
+On PATCH, omit the field to keep the existing allowance. Changing an allowance
+requires `vms:traffic:write` and preserves cumulative usage. Only the dedicated
+reset endpoint starts a new accounting period.
 
 ## Administrator endpoints
 
@@ -346,36 +362,36 @@ An administrator must configure ranges explicitly.
 | Method | Path | Scope | Purpose |
 |---|---|---|---|
 | `GET` | `/api/v1/vms` | `vms:read` | Complete VM inventory; not paginated |
-| `POST` | `/api/v1/vms` | `vms:write` | Queue VM creation; returns a job |
+| `POST` | `/api/v1/vms` | `vms:create` plus selected options | Queue VM creation and return a job |
 | `GET` | `/api/v1/vms/{vm_id}` | `vms:read` | VM configuration, IPs and current state |
-| `PATCH` | `/api/v1/vms/{vm_id}` | `vms:write` | Change editable metadata/resources; hostname changes include a live Guest Tools result and resource changes include an optional resize operation |
-| `DELETE` | `/api/v1/vms/{vm_id}` | `vms:write` | Queue domain and storage deletion |
+| `PATCH` | `/api/v1/vms/{vm_id}` | Field-specific grants below | Edit general settings, resize resources or change a quota |
+| `DELETE` | `/api/v1/vms/{vm_id}` | `vms:delete` | Queue domain and storage deletion |
 | `POST` | `/api/v1/vms/{vm_id}/actions/{action}` | `vms:power` | `start`, `shutdown`, `force-off`, `reboot`, `reset`, `suspend`, or `resume` |
-| `PUT` | `/api/v1/vms/{vm_id}/maintenance` | `vms:write` | Enable/clear a customer-mutation maintenance window with an optional reason |
-| `PUT` | `/api/v1/vms/{vm_id}/disk-protection` | `vms:write` | Set the deletion lock and pre-reinstall snapshot policy |
+| `PUT` | `/api/v1/vms/{vm_id}/maintenance` | `vms:edit` | Enable/clear a customer-mutation maintenance window with an optional reason |
+| `PUT` | `/api/v1/vms/{vm_id}/disk-protection` | `vms:edit` | Set the deletion lock and pre-reinstall snapshot policy |
 | `GET` | `/api/v1/vms/{vm_id}/metrics` | `vms:read` | CPU, RAM, disk I/O, network rates and traffic counters |
-| `POST` | `/api/v1/vms/{vm_id}/traffic/reset` | `vms:write` | Reset accounted traffic to zero and restore a quota-blocked link |
+| `POST` | `/api/v1/vms/{vm_id}/traffic/reset` | `vms:traffic:write` | Reset accounted traffic to zero and restore a quota-blocked link |
 | `POST` | `/api/v1/vms/{vm_id}/reinstall` | `vms:reinstall` | Queue reinstall with an enabled image |
 | `GET` | `/api/v1/vms/{vm_id}/dns` | `vms:read` | Read the VM's ordered DNS provisioning records |
-| `PUT` | `/api/v1/vms/{vm_id}/dns` | `vms:write` | Replace stored DNS and attempt a live Guest Tools update |
+| `PUT` | `/api/v1/vms/{vm_id}/dns` | `vms:network:write` | Replace stored DNS and attempt a live Guest Tools update |
 | `GET` | `/api/v1/vms/{vm_id}/password` | `vms:password:read` | Reveal the stored provisioning password; audited and never cached |
 | `PUT` | `/api/v1/vms/{vm_id}/password` | `vms:password:write` | Replace the encrypted provisioning password and attempt a live Guest Tools update |
 | `GET` | `/api/v1/vms/{vm_id}/ssh-keys` | `vms:read` | Read the VM's stored SSH public keys |
-| `PUT` | `/api/v1/vms/{vm_id}/ssh-keys` | `vms:write` | Replace keys and attempt an authenticated live Guest Tools update |
+| `PUT` | `/api/v1/vms/{vm_id}/ssh-keys` | `vms:edit` | Replace keys and attempt an authenticated live Guest Tools update |
 | `GET` | `/api/v1/vms/{vm_id}/guest-tools` | `vms:read` | Read installation, version and connection status without exposing the channel secret |
 | `POST` | `/api/v1/vms/{vm_id}/guest-tools/probe` | `vms:read` | Perform an authenticated health probe and refresh status |
 | `GET` | `/api/v1/vms/{vm_id}/network-security` | `vms:read` | Read the opt-in firewall/DDoS profile and all VM rules |
-| `PATCH` | `/api/v1/vms/{vm_id}/network-security` | `vms:write` | Change the firewall/DDoS profile and reconcile host enforcement |
+| `PATCH` | `/api/v1/vms/{vm_id}/network-security` | `vms:network:write` | Change the firewall/DDoS profile and reconcile host enforcement |
 | `GET` | `/api/v1/vms/{vm_id}/firewall/rules` | `vms:read` | List firewall rules |
-| `POST` | `/api/v1/vms/{vm_id}/firewall/rules` | `vms:write` | Create a disabled-by-default rule and reconcile enforcement |
-| `PATCH` | `/api/v1/vms/{vm_id}/firewall/rules/{rule_id}` | `vms:write` | Update a rule and reconcile enforcement |
-| `DELETE` | `/api/v1/vms/{vm_id}/firewall/rules/{rule_id}` | `vms:write` | Delete a rule and reconcile enforcement |
+| `POST` | `/api/v1/vms/{vm_id}/firewall/rules` | `vms:network:write` | Create a disabled-by-default rule and reconcile enforcement |
+| `PATCH` | `/api/v1/vms/{vm_id}/firewall/rules/{rule_id}` | `vms:network:write` | Update a rule and reconcile enforcement |
+| `DELETE` | `/api/v1/vms/{vm_id}/firewall/rules/{rule_id}` | `vms:network:write` | Delete a rule and reconcile enforcement |
 | `GET` | `/api/v1/vms/{vm_id}/snapshots` | `vms:read` | List snapshots |
-| `POST` | `/api/v1/vms/{vm_id}/snapshots` | `vms:write` | Queue snapshot creation |
-| `POST` | `/api/v1/vms/{vm_id}/snapshots/{snapshot_id}/revert` | `vms:write` | Revert synchronously and return current hypervisor VM information |
-| `DELETE` | `/api/v1/vms/{vm_id}/snapshots/{snapshot_id}` | `vms:write` | Delete synchronously; returns no body |
-| `POST` | `/api/v1/vms/{vm_id}/status-tokens` | `vms:write` | Create a VM-scoped customer status link; secret returned once |
-| `DELETE` | `/api/v1/vms/{vm_id}/status-tokens/{token_id}` | `vms:write` | Revoke a customer status link |
+| `POST` | `/api/v1/vms/{vm_id}/snapshots` | `vms:snapshots:write` | Queue snapshot creation |
+| `POST` | `/api/v1/vms/{vm_id}/snapshots/{snapshot_id}/revert` | `vms:snapshots:write` | Revert synchronously and return current hypervisor VM information |
+| `DELETE` | `/api/v1/vms/{vm_id}/snapshots/{snapshot_id}` | `vms:snapshots:write` | Delete synchronously; returns no body |
+| `POST` | `/api/v1/vms/{vm_id}/status-tokens` | `vms:edit` | Create a VM-scoped customer status link; secret returned once |
+| `DELETE` | `/api/v1/vms/{vm_id}/status-tokens/{token_id}` | `vms:edit` | Revoke a customer status link |
 | `POST` | `/api/v1/vms/{vm_id}/vnc-tokens` | `vms:vnc` | Create a single-use VNC link valid for exactly 600 seconds |
 
 Create example (for blank, cloud-init, and automatic images, the API generates
@@ -421,6 +437,107 @@ Both disk-protection flags default to `false`. `deletion_lock` rejects VM
 deletion. `snapshot_before_reinstall` requires a snapshot to succeed before a
 reinstall may replace the disk. These policies are stored in VM metadata and
 returned in the enriched administrator VM object.
+
+### Hardware and interface selection
+
+In 0.3.0, read the host capabilities before requesting a non-default configuration.
+All paths below are relative to `/api/v1`. The [OpenAPI contract](openapi.json) lists
+the field types, ranges and allowed values. The server checks the actual host again.
+
+| Method and path | Required grant | Result |
+|---|---|---|
+| `GET /hardware/capabilities` | `host:read` or `vms:create` | Online CPUs, model names, NUMA nodes, free huge pages, UEFI, TPM and disk feature limits |
+| `GET /network/interface-options` | `network:read` | Bridge MTU and VLAN support, eligible private networks, NIC models and queue limits |
+| `GET /vms/{vm_id}/interfaces` | `vms:read` | Link state, RX and TX counters, errors, drops and queue settings. Null means unavailable. |
+| `GET /vms/{vm_id}/media` | `vms:read` | CD-ROM targets and current media. Add `isos:read` for the ISO catalog. |
+| `PUT /vms/{vm_id}/media` | `vms:read`, `vms:reinstall`, `isos:read` | Mount verified media on a stopped VM or eject by sending `image_id: null` |
+
+For a two-vCPU VM, merge the following fields into the creation example if the host
+advertises the requested model and both devices support at least two queues.
+
+```json
+{
+  "hardware": {
+    "cpu_model": "host-model",
+    "sockets": 1, "cores": 2, "threads": 1,
+    "disk_bus": "virtio", "disk_queues": 2
+  },
+  "interfaces": { "model": "virtio", "queues": 2 }
+}
+```
+
+Non-default `hardware` requires `vms:resources:write`. Non-default `interfaces`, an explicit
+MAC or a non-default bridge requires `vms:network:write`. Omit queue counts for automatic
+selection. The product of sockets, cores and threads must equal `vcpus`. Use
+`hardware.guest_agent` for the QEMU channel and `install_guest_tools` for Vexa Guest Tools.
+Creation options do not reconfigure an existing domain. See [hardware](HARDWARE.md) and
+[network interfaces](INTERFACES.md).
+
+For an existing VM, PATCH checks every group of fields supplied. Use `vms:edit` for
+hostname, description, timezone, metadata and autostart, `vms:resources:write` for
+vCPUs, memory, disk and network speed, and `vms:traffic:write` for the allowance.
+For media changes submit the exact VM name in `confirmation`, a listed `target`,
+its current `expected_image_id` and the new `image_id`. Supply both ID keys, even
+for empty trays. Refresh the current state on a conflict.
+
+### Provisioning and application installation
+
+Use an `admin` or `super_admin` browser session for provisioning, application
+installation, backup management and alerts. Include the session CSRF header on writes.
+Bearer keys can read the application catalog and installation history with `vms:read`.
+All paths below are relative to `/api/v1`.
+
+| Method and path | Additional grants and behavior |
+|---|---|
+| `GET /provisioning/templates` | `vms:create`. Lists names, IDs and platforms. |
+| `POST /provisioning/templates` | `vms:create`. Store a `name` and a validated `plan` encrypted at rest. |
+| `GET` or `DELETE /provisioning/templates/{template_id}` | `vms:create`. Load private content or remove the template. Keep responses out of logs. |
+| `GET /vms/{vm_id}/provisioning` | `vms:create` and `vms:read`. Read status, retry eligibility and recent events. |
+| `POST /vms/{vm_id}/provisioning/probe` | Same grants. Send `{}` to refresh guest status. |
+| `POST /vms/{vm_id}/provisioning/retry` | Also requires `vms:power` and `vms:password:write`. Review side effects and send `{"confirm":true}` only for an eligible retry. |
+| `GET /applications` | `vms:read`. Lists manifest IDs, prerequisites, configuration choices and availability. |
+| `GET /vms/{vm_id}/applications` | `vms:read`. Inspect OS detection, installation progress, logs and retry safety. |
+| `POST /vms/{vm_id}/applications` | `vms:read`, `vms:edit`, `vms:reinstall`. Queue an approved guest installation. |
+
+On `POST /vms`, the optional `provisioning` object contains the plan itself. For
+example, `{"platform":"linux","packages":["curl"],"upgrade":true}` uses the compatible
+image's package manager. Windows cloud images need a supported Cloudbase-Init
+configuration and accept PowerShell scripts, variables and a timeout. The host
+builds the seed. The guest executes the script. Keep secrets out of scripts, command
+lines and ordinary logs. See [Provisioning](PROVISIONING.md).
+
+For application installation, submit `application_id`, `confirm: true`, optional
+manifest-defined `options` and `timeout_seconds` from 120 to 3600. At creation,
+place the same object under `application`. On an existing VM a `202` response
+acknowledges the request. Check the returned installation ID in the VM history for
+the actual result. Retry only when `retry_safe` is true, using the same application ID,
+the earlier installation ID in `retry_of`, fresh confirmation and no options.
+See [Applications](APPLICATIONS.md).
+
+### Operator controls, alerts and backups
+
+The following paths are relative to `/api/v1`. For settings with a `revision`,
+first read the current object, then include that revision in the replacement.
+A stale revision returns `409`. Review the newer record before another write.
+
+| Method and path | Access and request |
+|---|---|
+| `GET /host/maintenance` | `host:read` or `settings:read`. Read node-wide maintenance mode. |
+| `PUT /host/maintenance` | `settings:read` and `settings:write`. Send `enabled`, `reason` and `revision`. |
+| `GET /vm-tags` | `vms:read`. Read tags by VM ID. |
+| `GET /vms/{vm_id}/annotations` | `vms:read`. Read operator notes and tags. |
+| `PUT /vms/{vm_id}/annotations` | `vms:read` and `vms:edit`. Send the canonical `vm_id`, up to 16 `tags`, `notes` and `revision`. |
+| `GET /alerts` | Admin session with `settings:read`, `host:read`, `vms:read`. Read active count, recent events and current policy. |
+| `PUT /alerts` | Also requires `settings:write`. Send `revision` and all five thresholds as integer percentages 1–100 or null to disable. |
+| `GET /vms/{vm_id}/backups` | Admin session with `vms:read` and `vms:snapshots:write`. Read the schedule and up to 100 records. |
+| `PUT /vms/{vm_id}/backups` | Same grants. Send `enabled`, `hour_utc` (0–23), `retain` (1–30) and `confirmation`. |
+| `POST /vms/{vm_id}/backups` | Same grants. Submit `confirmation` for a stopped VM and poll the records for completion. |
+| `POST /vms/{vm_id}/backups/{backup}/verify` | Same grants. Submit `confirmation` to queue a checksum check of the selected backup UUID. |
+
+Node maintenance blocks new VM creation, reinstall, start, resume, reset and reboot.
+Accepted jobs continue. Shutdown, force-off and suspend remain available. Backup
+confirmation is the exact VM name. A successful checksum check verifies the stored
+file. Test restores separately on an isolated system.
 
 ### VM firewall and DDoS controls
 
@@ -607,8 +724,9 @@ Only these top-level sections are writable:
   `default_traffic_quota_bytes`, `allow_unlimited_traffic`, and `dns_servers`.
   Unlimited traffic is disabled by default and can only be enabled globally by
   a signed-in `super_admin`; API keys and delegated administrators cannot
-  authorize it. When disabled, legacy zero/null VM quotas are replaced by the
-  positive node default (1 TiB if no valid default was previously configured);
+  authorize it. This policy governs new allocations and explicit changes.
+  Existing VM allowances and usage survive policy changes and restarts.
+  The initial 1 TiB default applies only to new VMs on a fresh installation.
 - `console`: `vnc_enabled`;
 - `security`: `session_lifetime_minutes`, `login_rate_limit`, and
   `api_rate_limit`.

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Applications{% endblock title %}
+{% block page_id %}applications{% endblock page_id %}
+{% block breadcrumb %}Applications{% endblock breadcrumb %}
+{% block head %}
+<link rel="stylesheet" href="/static/css/applications.css?v={{ asset_version }}">
+{% endblock head %}
+{% block content %}
+<section aria-labelledby="page-title">
+  <div class="market-title">
+    <div>
+      <h1 id="page-title">Applications</h1>
+      <p>Choose a guest to check requirements and review its installations.</p>
+    </div>
+    <a class="btn-secondary" href="/vms/create">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      Create virtual machine
+    </a>
+  </div>
+  <div data-market-page><p role="status">Loading application catalog…</p></div>
+</section>
+{% endblock content %}
+{% block scripts %}
+<script defer src="/static/js/applications.js?v={{ asset_version }}"></script>
+{% endblock scripts %}

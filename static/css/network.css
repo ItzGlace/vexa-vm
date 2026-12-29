@@ -1,0 +1,39 @@
+#network-page { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; font-size: 13px; }
+#network-page :is(article, section, form, label, fieldset), #network-range-form label { min-width: 0; }
+#network-page :is(article, section, #uplink) { scroll-margin-top: 72px; }
+.net-row { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+.net-row.hidden { display: none; }
+#network-page :is(header p, h2 + p, dt, #ip-page-range, #network-empty, #network-pools-empty, .net-totals dd + dd) { color: var(--muted); font-size: 12px; }
+#network-page :is(h1, h2) + p { margin-top: 3px; }
+#network-error, #ip-result[data-error=true] { color: var(--danger); overflow-wrap: anywhere; }
+.net-totals { display: grid; grid-template-columns: repeat(4,1fr); font-variant-numeric: tabular-nums; }
+.net-totals > div { padding: 12px 16px; }
+.net-totals > div + div { border-left: 1px solid var(--line); }
+.net-totals dt + dd, #uplink-rx, #uplink-tx { font-size: 20px; font-weight: 600; }
+#ip-free, #uplink-rx { color: var(--success); }
+#ip-used, #uplink-tx { color: var(--accent); }
+.net-links { display: flex; flex-wrap: wrap; gap: 6px 20px; font-weight: 500; }
+.net-links a, #network-page [data-copy] { color: var(--accent); }
+.net-links a:hover, #network-page [data-copy]:hover { text-decoration: underline; }
+#ip-filters { display: grid; grid-template-columns: minmax(12rem,18rem) auto auto; gap: 8px; }
+#ip-bulk-toolbar { background: var(--accent-soft); color: var(--accent); }
+#network-page th button[data-ip-sort]::after { content: ' ↕'; color: var(--muted); }
+#network-page th[aria-sort=ascending] button::after { content: ' ↑'; color: var(--accent); }
+#network-page th[aria-sort=descending] button::after { content: ' ↓'; color: var(--accent); }
+#network-page table { width: 100%; font-variant-numeric: tabular-nums; }
+#network-page .overflow-x-auto { position: relative; }
+#network-page :is(td,th) { padding: 8px 12px; white-space: nowrap; }
+#network-page td small { display: block; color: var(--muted); font-size: 11px; }
+#network-page td .btn-secondary { min-height: 30px; padding: 4px 10px; }
+#ip-page-size { width: auto; }
+#uplink-facts > div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding: 9px 0; }
+#uplink-facts dd { text-align: right; overflow-wrap: anywhere; }
+#ip-blacklist-list { overflow-wrap: anywhere; }
+#ip-blacklist-list > div + div { border-top: 1px solid var(--line); }
+@media (max-width: 640px) {
+  .net-totals { grid-template-columns: repeat(2,1fr); }
+  .net-totals > div:nth-child(3) { border-left: none; }
+  .net-totals > div:nth-child(n+3) { border-top: 1px solid var(--line); }
+  #ip-filters { width: 100%; grid-template-columns: 1fr 1fr; }
+  #ip-search { grid-column: 1/-1; }
+}

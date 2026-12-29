@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-4 -4 40 40" role="img" aria-label="Vexa VM">
+  <title>Vexa VM</title>
+  <rect x="-4" y="-4" width="40" height="40" rx="8" fill="#255adb"/>
+  <path d="M2 6 6 2H19A11 11 0 0 1 29 17.6L23.5 14.4A5 5 0 0 0 19 8H8V16H11V22H8V26L2 30Z" fill="#ffffff"/>
+  <path d="M13 11 30 21 22 22 26 29 22 31 18 24 13 29Z" fill="#a0fff1"/>
+</svg>

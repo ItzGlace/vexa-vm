@@ -2,54 +2,209 @@
 {% block title %}Virtual machine{% endblock title %}
 {% block page_id %}vm-detail{% endblock page_id %}
 {% block breadcrumb %}Virtual machines / Detail{% endblock breadcrumb %}
+{% block head %}
+  <link rel="stylesheet" href="/static/css/details.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/css/applications.css?v={{ asset_version }}">
+{% endblock head %}
 {% block content %}
-<section aria-labelledby="vm-title">
-  <a href="/vms" class="mb-5 inline-flex items-center gap-2 text-sm font-normal text-slate-400 hover:text-white"><svg viewBox="0 0 24 24" class="h-4 w-4 fill-none stroke-current" stroke-width="1.8"><path d="m14 6-6 6 6 6"/></svg>Virtual machines</a>
-  <header class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
-    <div class="min-w-0"><div class="flex flex-wrap items-center gap-3"><h1 id="vm-title" class="truncate text-3xl font-hairline text-white sm:text-4xl">Loading…</h1><span id="vm-state-badge" class="badge border-white/10 text-slate-400">Unknown</span></div><div id="vm-summary" class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500"><span>Reading guest definition…</span></div></div>
-    <div class="flex flex-wrap gap-2" id="vm-power-actions"><button type="button" class="btn-primary" data-vm-power="start">Start</button><button type="button" class="btn-secondary" data-vm-power="shutdown">Shut down</button><button type="button" class="btn-secondary" data-vm-power="reboot">Reboot</button><button type="button" class="btn-secondary" data-vm-console>Console</button><button type="button" class="btn-secondary" data-vm-more aria-haspopup="menu">More</button></div>
+<section class="vm-detail" aria-labelledby="vm-title">
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div class="min-w-0">
+      <div class="flex flex-wrap items-center gap-3">
+        <h1 id="vm-title" class="truncate">Loading guest…</h1>
+        <span id="vm-state-badge" class="badge">Unknown</span>
+      </div>
+      <div id="vm-summary" class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500">Reading configuration…</div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2" id="vm-power-actions" inert>
+      <button type="button" class="btn-primary" data-vm-power="start">Start</button>
+      <button type="button" class="btn-secondary" data-vm-power="shutdown">Shut down</button>
+      <button type="button" class="btn-secondary" data-vm-power="reboot">Reboot</button>
+      <button type="button" class="btn-primary" data-vm-console>
+        <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></svg> Console
+      </button>
+      <div class="relative">
+        <button type="button" class="btn-secondary" data-vm-more aria-expanded="false" aria-controls="vm-more-menu">More <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div id="vm-more-menu" class="panel absolute right-0 z-30 mt-1 hidden w-56 p-1">
+          <button type="button" data-vm-power="suspend">Pause guest</button>
+          <button type="button" class="hidden" data-vm-power="resume">Resume guest</button>
+          <button type="button" data-vm-power="hard-stop">Force stop</button>
+          <button type="button" data-vm-power="reset">Hard reboot</button>
+          <button type="button" data-vm-reinstall>Reinstall OS</button>
+          <button type="button" data-vm-maintenance-enable>Enter maintenance</button>
+          <button type="button" class="hidden" data-vm-maintenance-disable>End maintenance</button>
+          <button type="button" data-vm-delete>Delete virtual machine</button>
+        </div>
+      </div>
+    </div>
   </header>
 
-  <div id="vm-detail-error" class="panel mt-6 hidden p-6 text-rose-200" role="alert"></div>
-  <div id="vm-maintenance-banner" class="mt-6 hidden rounded-2xl border border-amber-300/20 bg-amber-300/[.07] p-4 text-sm text-amber-100" role="status"><div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><p class="font-normal">Customer maintenance lock is active</p><p id="vm-maintenance-reason" class="mt-1 text-xs text-amber-100/70">Customer mutations are temporarily unavailable.</p></div><button type="button" class="btn-secondary shrink-0" data-vm-maintenance-disable>End maintenance</button></div></div>
-
-  <nav class="mt-7 overflow-x-auto border-b border-white/[.08]" aria-label="Virtual machine detail"><div class="flex min-w-max gap-1"><button class="border-b-2 border-orbit-300 px-4 py-3 text-sm font-normal text-white" data-vm-tab="overview">Overview</button><button class="border-b-2 border-transparent px-4 py-3 text-sm text-slate-500 hover:text-white" data-vm-tab="resources">Resources</button><button class="border-b-2 border-transparent px-4 py-3 text-sm text-slate-500 hover:text-white" data-vm-tab="network">Network</button><button class="border-b-2 border-transparent px-4 py-3 text-sm text-slate-500 hover:text-white" data-vm-tab="access">Access &amp; links</button><button class="border-b-2 border-transparent px-4 py-3 text-sm text-slate-500 hover:text-white" data-vm-tab="audit">Audit</button></div></nav>
-
-  <div class="mt-6" data-vm-panel="overview">
-    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><article class="card"><p class="text-xs uppercase tracking-wider text-slate-500">CPU</p><p id="vm-metric-cpu" class="mt-3 text-3xl font-hairline text-white">—</p><div class="metric-track mt-4"><div id="vm-metric-cpu-bar" class="metric-fill w-0"></div></div><p id="vm-metric-cpu-detail" class="mt-2 text-xs text-slate-500"></p></article><article class="card"><p class="text-xs uppercase tracking-wider text-slate-500">Memory</p><p id="vm-metric-ram" class="mt-3 text-3xl font-hairline text-white">—</p><div class="metric-track mt-4"><div id="vm-metric-ram-bar" class="metric-fill w-0"></div></div><p id="vm-metric-ram-detail" class="mt-2 text-xs text-slate-500"></p></article><article class="card"><p class="text-xs uppercase tracking-wider text-slate-500">Network now</p><p id="vm-metric-net" class="mt-3 text-3xl font-hairline text-white">—</p><p id="vm-metric-net-detail" class="mt-4 text-xs text-slate-500"></p></article><article class="card"><p class="text-xs uppercase tracking-wider text-slate-500">Traffic</p><p id="vm-metric-traffic" class="mt-3 text-3xl font-hairline text-white">—</p><div class="metric-track mt-4"><div id="vm-metric-traffic-bar" class="metric-fill w-0"></div></div><p id="vm-metric-traffic-detail" class="mt-2 text-xs text-slate-500"></p></article></div>
-    <div class="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(18rem,.7fr)]"><article class="panel p-5 sm:p-6"><div class="flex items-center justify-between"><div><h2 class="text-lg font-extralight text-white">Live performance</h2><p class="mt-1 text-xs text-slate-500">CPU, memory, network and disk I/O</p></div><span id="vm-metrics-updated" class="text-xs text-slate-600"></span></div><figure class="mt-5"><div id="vm-performance-chart" class="grid h-64 place-items-center rounded-xl border border-white/[.06] bg-slate-950/35"><span class="text-sm text-slate-500">Loading samples…</span></div><figcaption class="mt-3 text-xs text-slate-500">Usage is sampled from libvirt; guest-only fields remain unavailable when the guest does not report them.</figcaption></figure></article><aside class="panel p-5 sm:p-6"><h2 class="text-lg font-extralight text-white">Configuration</h2><dl id="vm-config-facts" class="mt-4 divide-y divide-white/[.06]"><div class="flex justify-between py-3"><dt class="text-sm text-slate-500">Operating system</dt><dd class="skeleton h-4 w-24"></dd></div><div class="flex justify-between py-3"><dt class="text-sm text-slate-500">vCPU</dt><dd class="skeleton h-4 w-10"></dd></div><div class="flex justify-between py-3"><dt class="text-sm text-slate-500">Memory</dt><dd class="skeleton h-4 w-16"></dd></div><div class="flex justify-between py-3"><dt class="text-sm text-slate-500">Disk</dt><dd class="skeleton h-4 w-16"></dd></div></dl></aside></div>
+  <div id="vm-detail-error" class="panel mt-4 hidden p-4 text-rose-300" role="alert"></div>
+  <div id="vm-maintenance-banner" class="mt-4 hidden rounded-md border border-amber-300/20 bg-amber-300/[.07] p-4 text-sm text-amber-100" role="status">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div><p class="font-medium">Maintenance lock active</p><p id="vm-maintenance-reason" class="mt-1 text-xs"></p></div>
+      <button type="button" class="btn-secondary" data-vm-maintenance-disable>End maintenance</button>
+    </div>
+  </div>
+  <nav class="vm-tabs" role="tablist" aria-label="Virtual machine detail">
+    <button type="button" data-vm-tab="overview" aria-selected="true">Overview</button>
+    <button type="button" data-vm-tab="resources">Resources</button>
+    <button type="button" data-vm-tab="storage">Storage</button>
+    <button type="button" data-vm-tab="backups">Backups &amp; snapshots</button>
+    <button type="button" data-vm-tab="network">Network</button>
+    <button type="button" data-vm-tab="security">Firewall</button>
+    <button type="button" data-vm-tab="applications">Applications</button>
+    <button type="button" data-vm-tab="access">Access &amp; links</button>
+    <button type="button" data-vm-tab="audit">Audit</button>
+  </nav>
+  <div id="vm-panels" inert>
+  <div data-vm-panel="overview">
+    <div class="vm-readings panel">
+      <div>
+        <p id="vm-cpu-label">CPU usage</p>
+        <strong id="vm-metric-cpu">—</strong>
+        <div class="metric-track" aria-labelledby="vm-cpu-label"><div id="vm-metric-cpu-bar" class="metric-fill w-0"></div></div>
+        <p id="vm-metric-cpu-detail"></p>
+      </div>
+      <div>
+        <p id="vm-memory-label">Memory</p>
+        <strong id="vm-metric-ram">—</strong>
+        <div class="metric-track" aria-labelledby="vm-memory-label"><div id="vm-metric-ram-bar" class="metric-fill w-0"></div></div>
+        <p id="vm-metric-ram-detail"></p>
+      </div>
+      <div>
+        <p>Network throughput</p>
+        <strong id="vm-metric-net">—</strong>
+        <p id="vm-metric-net-detail"></p>
+      </div>
+      <div>
+        <p id="vm-traffic-label">Traffic allowance</p>
+        <strong id="vm-metric-traffic">—</strong>
+        <div class="metric-track" aria-labelledby="vm-traffic-label"><div id="vm-metric-traffic-bar" class="metric-fill w-0"></div></div>
+        <p id="vm-metric-traffic-detail"></p>
+      </div>
+    </div>
+    <div class="mt-4 grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,.48fr)]">
+      <article class="panel min-w-0 p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2>Performance</h2>
+          <div class="flex flex-wrap items-center gap-2">
+            <select class="field w-auto" aria-label="Metric group" id="vm-metrics-group">
+              <option value="compute">CPU &amp; memory</option>
+              <option value="network">Network</option>
+              <option value="disk">Disk I/O</option>
+            </select>
+            <select class="field w-auto" aria-label="Time range" id="vm-metrics-range">
+              <option value="1h">1 hour</option>
+              <option value="24h" selected>24 hours</option>
+              <option value="7d">7 days</option>
+            </select>
+          </div>
+        </div>
+        <figure class="mt-4">
+          <div id="vm-performance-chart" class="grid h-64 min-w-0 place-items-center"><span class="text-sm text-slate-500">Loading samples…</span></div>
+          <figcaption class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <span id="vm-metrics-updated"></span>
+            <button type="button" class="btn-secondary" id="refresh-vm-metrics">Refresh samples</button>
+          </figcaption>
+        </figure>
+      </article>
+      <aside class="panel min-w-0 p-4">
+        <h2>Configuration</h2>
+        <dl id="vm-config-facts" class="vm-facts mt-2"></dl>
+      </aside>
+    </div>
+    <div data-vm-annotations class="mt-4"></div>
   </div>
 
   <div class="hidden" data-vm-panel="resources">
-    <div class="grid gap-6 xl:grid-cols-2">
-      <form id="vm-resource-form" class="panel p-5 sm:p-6"><div><h2 class="text-lg font-extralight text-white">Compute &amp; identity</h2><p class="mt-1 text-xs leading-5 text-slate-500">Compute changes may require a restart. A changed hostname is applied live through Vexa Guest Tools when connected and remains saved for the next reinstall.</p></div><div class="mt-6 grid gap-5 sm:grid-cols-2"><label class="sm:col-span-2"><span class="label">Guest hostname</span><input name="hostname" class="field" maxlength="253" required></label><label><span class="label">vCPU cores</span><input name="cpu" type="number" min="1" class="field" required></label><label><span class="label">Memory (MiB)</span><input name="ram_mb" type="number" min="256" step="256" class="field" required></label><label><span class="label">Disk (GiB)</span><input name="disk_gb" type="number" min="5" class="field" required aria-describedby="disk-grow-help"><span id="disk-grow-help" class="mt-1.5 block text-xs text-slate-600">The virtual disk can grow but cannot be reduced; grow the guest filesystem separately if it does not expand itself.</span></label><label><span class="label">Port speed (Mbit/s)</span><input name="port_limit_mbps" type="number" min="1" class="field" required></label><label><span class="label">Traffic allowance (GiB)</span><input name="traffic_quota_gb" type="number" min="1" class="field"><span class="mt-1.5 block text-xs text-slate-600">A positive quota is mandatory unless unlimited traffic is enabled by the main administrator.</span></label></div><div class="mt-6 flex flex-wrap justify-end gap-3"><button class="btn-secondary" type="button" data-reset-vm-traffic>Reset traffic usage</button><button class="btn-primary" type="submit">Save resources</button></div></form>
-      <article class="panel p-5 sm:p-6"><h2 class="text-lg font-extralight text-white">Storage devices</h2><div id="vm-disk-list" class="mt-4 divide-y divide-white/[.06]"><p class="py-4 text-sm text-slate-500">Loading disks…</p></div></article>
-    </div>
-    <div class="mt-6 grid gap-6 xl:grid-cols-2">
-      <form id="vm-disk-protection-form" class="panel p-5 sm:p-6"><div><h2 class="text-lg font-extralight text-white">Disk protection</h2><p class="mt-1 text-xs leading-5 text-slate-500">Protection is opt-in and does not silently alter existing guests.</p></div><div class="mt-5 space-y-3"><label class="flex items-start gap-3 rounded-xl border border-white/[.07] p-4"><input name="deletion_lock" type="checkbox" class="mt-0.5 h-4 w-4"><span><span class="block text-sm font-normal text-slate-200">Lock VM deletion</span><span class="mt-1 block text-xs text-slate-500">The VM must be explicitly unlocked before domain and disk deletion.</span></span></label><label class="flex items-start gap-3 rounded-xl border border-white/[.07] p-4"><input name="snapshot_before_reinstall" type="checkbox" class="mt-0.5 h-4 w-4"><span><span class="block text-sm font-normal text-slate-200">Snapshot before reinstall</span><span class="mt-1 block text-xs text-slate-500">A failed protection snapshot aborts the reinstall before the system disk is replaced.</span></span></label></div><div class="mt-5 flex justify-end"><button type="submit" class="btn-primary">Save disk protection</button></div></form>
-      <article class="panel p-5 sm:p-6"><div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><h2 class="text-lg font-extralight text-white">Snapshots</h2><p class="mt-1 text-xs text-slate-500">Point-in-time disk recovery managed by libvirt.</p></div><form id="vm-snapshot-form" class="flex gap-2"><input name="name" class="field min-w-0" required maxlength="96" placeholder="before-upgrade"><button type="submit" class="btn-secondary shrink-0">Create</button></form></div><div id="vm-snapshot-list" class="mt-4 divide-y divide-white/[.06]"><p class="py-4 text-sm text-slate-500">Loading snapshots…</p></div></article>
+    <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(18rem,1fr)]">
+      <form id="vm-resource-form" class="panel p-4">
+        <h2>Compute &amp; identity</h2>
+        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+          <label class="sm:col-span-2"><span class="label">Guest hostname</span><input name="hostname" class="field" maxlength="253" required>
+            <small>Applies immediately through connected Guest Tools or on the next reinstall.</small>
+          </label>
+          <label><span class="label">Virtual CPUs</span><input name="cpu" type="number" min="1" max="512" class="field" required>
+            <small>Shut down first unless adding CPUs to reserved hotplug slots. Fixed topology, pinning, NUMA and queue counts can restrict changes.</small>
+          </label>
+          <label><span class="label">Memory (MiB)</span><input name="ram_mb" type="number" min="256" max="16777216" class="field" required>
+            <small>Shut down and start again if the guest cannot apply the new limit live.</small>
+          </label>
+          <label><span class="label">Disk (GiB)</span><input name="disk_gb" type="number" min="1" max="1048576" class="field" required aria-describedby="disk-grow-help">
+            <small id="disk-grow-help">Growth only. Back up first, then expand the guest partition and filesystem as needed.</small>
+          </label>
+          <label><span class="label">Port speed (Mbit/s)</span><input name="port_limit_mbps" type="number" min="1" class="field" placeholder="Uncapped">
+            <small>Leave empty to remove the port speed limit.</small>
+          </label>
+          <label class="sm:col-span-2"><span class="label">Traffic allowance (GiB)</span><input name="traffic_quota_gb" type="number" min="0" step="any" placeholder="Keep current allowance" class="field">
+            <small>Leave blank to keep the existing allowance. Enter 0 for unlimited traffic if node policy allows it.</small>
+          </label>
+        </div>
+        <div class="mt-5 flex flex-wrap justify-between gap-2">
+          <button class="btn-secondary" type="button" data-reset-vm-traffic>Reset traffic usage</button>
+          <button class="btn-primary" type="submit">Review changes</button>
+        </div>
+      </form>
+      <aside class="panel p-4"><h2>Guest features</h2><dl id="vm-features" class="vm-facts mt-2"></dl></aside>
     </div>
   </div>
 
+  <div class="hidden" data-vm-panel="storage">
+    <div class="grid items-start gap-4 xl:grid-cols-2">
+      <article class="panel p-4"><h2>Storage devices</h2><div id="vm-disk-list" class="mt-2 divide-y divide-white/[.06]"><p class="py-4 text-sm text-slate-500">Loading disks…</p></div></article>
+      <form id="vm-disk-protection-form" class="panel p-4">
+        <h2>Disk protection</h2>
+        <label class="mt-4 flex items-start gap-3"><input name="deletion_lock" type="checkbox" class="mt-0.5 h-4 w-4"><span>Lock VM deletion<small>Require an explicit unlock before deleting the VM and its disks.</small></span></label>
+        <label class="mt-4 flex items-start gap-3"><input name="snapshot_before_reinstall" type="checkbox" class="mt-0.5 h-4 w-4"><span>Snapshot before reinstall<small>Abort the reinstall if the protection snapshot fails.</small></span></label>
+        <div class="mt-4 flex justify-end"><button type="submit" class="btn-primary">Save disk protection</button></div>
+      </form>
+    </div>
+    <div id="vm-media" class="mt-4"></div>
+  </div>
+
+  <div class="hidden" data-vm-panel="backups">
+    <article class="panel p-4">
+      <h2>Snapshots</h2>
+      <p class="mt-1 text-xs text-slate-500">Libvirt snapshots are local recovery points. Keep a separate backup before replacing a disk.</p>
+      <form id="vm-snapshot-form" class="mt-4 grid items-end gap-3 md:grid-cols-[1fr_1.5fr_auto]">
+        <label><span class="label">Snapshot name</span><input name="name" class="field" required maxlength="80" pattern="[A-Za-z0-9._\-]+" title="Use letters, numbers, periods, underscores and hyphens." placeholder="before-upgrade"></label>
+        <label><span class="label">Description (optional)</span><input name="description" maxlength="256" class="field"></label>
+        <button type="submit" class="btn-primary">Create snapshot</button>
+      </form>
+      <div id="vm-snapshot-list" class="mt-4 overflow-x-auto"><p class="py-4 text-sm text-slate-500">Loading snapshots…</p></div>
+    </article>
+    <div id="vm-backups" class="mt-4"></div>
+  </div>
+
+  <div class="hidden" data-vm-panel="applications">
+    <div id="detail-provisioning"></div>
+    <div data-market-detail class="mt-4"></div>
+  </div>
+
   <div class="hidden" data-vm-panel="network">
-    <div class="grid gap-6 xl:grid-cols-2"><form id="vm-network-form" class="panel p-5 sm:p-6"><h2 class="text-lg font-extralight text-white">Address assignment</h2><p class="mt-1 text-xs leading-5 text-slate-500">Saved addresses, routes, and DNS are applied immediately through Vexa Guest Tools when the running guest is connected, and retained for future provisioning.</p><div class="mt-6"><label class="label" for="vm-ip-addresses">Public IPv4 and IPv6</label><select id="vm-ip-addresses" name="ip_addresses" class="field min-h-32 font-mono" multiple></select></div><div class="mt-6 flex justify-end"><button class="btn-primary" type="submit">Save &amp; apply addresses</button></div></form><form id="vm-dns-form" class="panel p-5 sm:p-6"><h2 class="text-lg font-extralight text-white">DNS resolvers</h2><p class="mt-1 text-xs leading-5 text-slate-500">Saved for provisioning and applied immediately through Vexa Guest Tools when the running guest is connected.</p><div class="mt-6"><label class="label" for="vm-dns-servers">DNS servers</label><textarea id="vm-dns-servers" name="dns_servers" class="field min-h-32 resize-y font-mono" required></textarea></div><div class="mt-6 flex justify-end"><button class="btn-primary" type="submit">Save &amp; apply DNS</button></div></form></div>
-    <article class="panel mt-6 p-5 sm:p-6"><h2 class="text-lg font-extralight text-white">Interfaces</h2><div id="vm-interface-list" class="mt-4 overflow-x-auto"></div></article>
-    <div class="mt-6 grid gap-6 xl:grid-cols-2">
-      <form id="vm-network-security-form" class="panel p-5 sm:p-6">
-        <div><h2 class="text-lg font-extralight text-white">Firewall &amp; flood protection</h2><p class="mt-1 text-xs leading-5 text-slate-500">All protection is opt-in. Saving limits does not enforce them until the corresponding switch is enabled.</p></div>
+    <div class="grid gap-4 xl:grid-cols-2"><form id="vm-network-form" class="panel p-4"><h2>Address assignment</h2><p class="mt-1 text-xs leading-5 text-slate-500">Saved addresses, routes, and DNS are applied immediately through Vexa Guest Tools when the running guest is connected, and retained for future provisioning.</p><div class="mt-4"><label class="label" for="vm-ip-addresses">Assigned IPv4 and IPv6</label><select id="vm-ip-addresses" aria-describedby="vm-address-error" name="ip_addresses" class="field min-h-32 font-mono" multiple></select><p id="vm-address-error" role="alert" class="mt-1 text-xs text-rose-300"></p></div><div class="mt-4 flex justify-end"><button class="btn-primary" type="submit">Review addresses</button></div></form><form id="vm-dns-form" class="panel p-4"><h2>DNS resolvers</h2><p class="mt-1 text-xs leading-5 text-slate-500">Saved for provisioning and applied immediately through Vexa Guest Tools when the running guest is connected.</p><div class="mt-4"><label class="label" for="vm-dns-servers">DNS servers</label><textarea id="vm-dns-servers" name="dns_servers" class="field min-h-32 resize-y font-mono" required></textarea></div><div class="mt-4 flex justify-end"><button class="btn-primary" type="submit">Save &amp; apply DNS</button></div></form></div>
+    <article class="panel mt-4 p-4"><h2>Interfaces</h2><div id="vm-interface-list" class="mt-4 overflow-x-auto"></div></article>
+    <div id="vm-interfaces-diagnostics" class="mt-4"></div>
+  </div>
+
+  <div class="hidden" data-vm-panel="security">
+    <div class="grid gap-4 xl:grid-cols-2">
+      <form id="vm-network-security-form" class="panel p-4">
+        <div><h2>Firewall &amp; flood protection</h2><p class="mt-1 text-xs leading-5 text-slate-500">All protection is opt-in. Saving limits does not enforce them until the corresponding switch is enabled.</p></div>
         <div class="mt-5 space-y-3">
-          <label class="flex items-start gap-3 rounded-xl border border-white/[.07] p-4"><input name="firewall_enabled" type="checkbox" class="mt-0.5 h-4 w-4"><span><span class="block text-sm font-normal text-slate-200">Enable VM firewall</span><span class="mt-1 block text-xs text-slate-500">Only enabled rules below are applied.</span></span></label>
-          <label class="flex items-start gap-3 rounded-xl border border-white/[.07] p-4"><input name="ddos_enabled" type="checkbox" class="mt-0.5 h-4 w-4"><span><span class="block text-sm font-normal text-slate-200">Enable packet-flood limits</span><span class="mt-1 block text-xs text-slate-500">Applies configured SYN, UDP and ICMP thresholds.</span></span></label>
-          <label class="flex items-start gap-3 rounded-xl border border-white/[.07] p-4"><input name="port_scan_protection" type="checkbox" class="mt-0.5 h-4 w-4"><span><span class="block text-sm font-normal text-slate-200">Enable connection-scan protection</span><span class="mt-1 block text-xs text-slate-500">Uses the new-connection threshold below; effective only with flood protection enabled.</span></span></label>
-          <label class="flex items-start gap-3 rounded-xl border border-white/[.07] p-4"><input name="drop_invalid_packets" type="checkbox" class="mt-0.5 h-4 w-4"><span class="text-sm text-slate-300">Drop invalid connection-tracking packets</span></label>
+          <label class="flex items-start gap-3 rounded-md border border-white/[.07] p-4"><input name="firewall_enabled" type="checkbox" class="mt-0.5 h-4 w-4"><span><span class="block text-sm font-normal text-slate-200">Enable VM firewall</span><span class="mt-1 block text-xs text-slate-500">Only enabled rules below are applied.</span></span></label>
+          <label class="flex items-start gap-3 rounded-md border border-white/[.07] p-4"><input name="ddos_enabled" type="checkbox" class="mt-0.5 h-4 w-4"><span><span class="block text-sm font-normal text-slate-200">Enable packet-flood limits</span><span class="mt-1 block text-xs text-slate-500">Applies configured SYN, UDP and ICMP thresholds.</span></span></label>
+          <label class="flex items-start gap-3 rounded-md border border-white/[.07] p-4"><input name="port_scan_protection" type="checkbox" class="mt-0.5 h-4 w-4"><span><span class="block text-sm font-normal text-slate-200">Enable connection-scan protection</span><span class="mt-1 block text-xs text-slate-500">Uses the new-connection threshold below; effective only with flood protection enabled.</span></span></label>
+          <label class="flex items-start gap-3 rounded-md border border-white/[.07] p-4"><input name="drop_invalid_packets" type="checkbox" class="mt-0.5 h-4 w-4"><span class="text-sm text-slate-300">Drop invalid connection-tracking packets</span></label>
         </div>
         <div class="mt-5 grid gap-4 sm:grid-cols-2"><label><span class="label">Default inbound action</span><select name="default_ingress_action" class="field"><option value="accept">Allow</option><option value="drop">Drop</option><option value="reject">Reject</option></select></label><label><span class="label">Default outbound action</span><select name="default_egress_action" class="field"><option value="accept">Allow</option><option value="drop">Drop</option><option value="reject">Reject</option></select></label></div>
         <div class="mt-5 grid gap-4 sm:grid-cols-2"><label><span class="label">SYN packets/s</span><input name="syn_rate_limit_pps" type="number" min="1" class="field" placeholder="Disabled"></label><label><span class="label">UDP packets/s</span><input name="udp_rate_limit_pps" type="number" min="1" class="field" placeholder="Disabled"></label><label><span class="label">ICMP packets/s</span><input name="icmp_rate_limit_pps" type="number" min="1" class="field" placeholder="Disabled"></label><label><span class="label">New connections/s</span><input name="new_connection_limit_pps" type="number" min="1" class="field" placeholder="Disabled"></label></div>
         <p id="vm-network-security-state" class="mt-4 text-xs text-slate-500">Loading enforcement state…</p>
-        <div class="mt-5 flex justify-end"><button type="submit" class="btn-primary">Save protection policy</button></div>
+        <div class="mt-5 flex justify-end"><button type="submit" class="btn-primary">Review protection policy</button></div>
       </form>
-      <article class="panel p-5 sm:p-6">
-        <div><h2 class="text-lg font-extralight text-white">Port and packet rules</h2><p class="mt-1 text-xs leading-5 text-slate-500">New rules are off by default and require the VM firewall switch above.</p></div>
+      <article class="panel p-4">
+        <div><h2>Port and packet rules</h2><p class="mt-1 text-xs leading-5 text-slate-500">New rules are off by default and require the VM firewall switch above.</p></div>
         <form id="vm-firewall-rule-form" class="mt-5 grid gap-3 sm:grid-cols-2">
           <label><span class="label">Direction</span><select name="direction" class="field"><option value="ingress">Inbound</option><option value="egress">Outbound</option></select></label>
           <label><span class="label">Action</span><select name="action" class="field"><option value="drop">Drop</option><option value="accept">Allow</option><option value="reject">Reject</option></select></label>
@@ -57,7 +212,7 @@
           <label><span class="label">Destination port/range</span><input name="destination_ports" class="field font-mono" placeholder="22 or 8000-8100"></label>
           <label class="sm:col-span-2"><span class="label">Source IPv4/IPv6 CIDR</span><input name="source_cidr" class="field font-mono" placeholder="Optional, e.g. 203.0.113.0/24"></label>
           <label class="sm:col-span-2"><span class="label">Description</span><input name="description" class="field" maxlength="512" placeholder="Block public SSH"></label>
-          <label class="sm:col-span-2 flex items-center gap-3 rounded-xl border border-white/[.07] p-3 text-sm text-slate-300"><input name="enabled" type="checkbox" class="h-4 w-4">Enable this rule immediately</label>
+          <label class="sm:col-span-2 flex items-center gap-3 rounded-md border border-white/[.07] p-3 text-sm text-slate-300"><input name="enabled" type="checkbox" class="h-4 w-4">Enable this rule immediately</label>
           <div class="sm:col-span-2 flex justify-end"><button type="submit" class="btn-secondary">Add rule</button></div>
         </form>
         <div id="vm-firewall-rules" class="mt-5 divide-y divide-white/[.06]"><p class="py-3 text-sm text-slate-500">No rules configured.</p></div>
@@ -66,14 +221,32 @@
   </div>
 
   <div class="hidden" data-vm-panel="access">
-    <div class="grid gap-6 xl:grid-cols-2"><article class="panel p-5 sm:p-6"><h2 class="text-lg font-extralight text-white">Encrypted guest credential</h2><p class="mt-2 text-sm leading-6 text-slate-400">The password is never embedded in this page. Reveal requires a fresh protected API request and automatically hides after 30 seconds.</p><div class="mt-5 rounded-xl border border-white/[.07] bg-slate-950/50 p-4"><div class="flex flex-wrap items-center justify-between gap-3"><code id="vm-secret-display" class="text-sm tracking-[.2em] text-slate-500">••••••••••••</code><button type="button" class="btn-secondary" data-reveal-vm-secret>Reveal password</button></div><p id="vm-secret-timer" class="mt-2 hidden text-xs text-amber-200"></p></div><button type="button" class="btn-secondary mt-4" data-reset-vm-password>Set a new password</button><button type="button" class="btn-danger mt-4" data-recover-vm>Offline password recovery</button><button type="button" class="btn-secondary mt-4" data-generate-ssh>Generate SSH key pair</button><div class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[.07] bg-white/[.025] p-4"><div><p class="text-xs uppercase tracking-wider text-slate-500">Vexa Guest Tools</p><p id="vm-guest-tools-status" class="mt-1 text-sm text-slate-300">Not installed</p></div><button type="button" class="btn-secondary px-3 py-2" data-probe-guest-tools disabled>Check connection</button></div></article><article class="panel p-5 sm:p-6"><div class="flex items-center justify-between gap-3"><div><h2 class="text-lg font-extralight text-white">Customer status links</h2><p class="mt-1 text-xs text-slate-500">Scoped and individually revocable</p></div><button type="button" class="btn-primary" data-create-status-link>Create link</button></div><div id="vm-status-links" class="mt-4 divide-y divide-white/[.06]"><p class="py-4 text-sm text-slate-500">Loading links…</p></div></article></div>
-    <article class="panel mt-6 p-5 sm:p-6"><div class="flex items-center justify-between"><div><h2 class="text-lg font-extralight text-white">Console links</h2><p class="mt-1 text-xs text-slate-500">Each VNC link is single-use and its session expires after 10 minutes.</p></div><button type="button" class="btn-primary" data-vm-console>Generate console link</button></div><div id="vm-vnc-links" class="mt-4"><p class="text-sm text-slate-500">Console secrets are not listed after creation. Generate a fresh link when access is needed.</p></div></article>
+    <div class="grid gap-4 xl:grid-cols-2"><article class="panel p-4"><h2>Encrypted guest credential</h2><p class="mt-2 text-sm leading-6 text-slate-400">Revealed passwords automatically hide after 30 seconds.</p><div class="mt-5 rounded-md border border-white/[.07] bg-slate-950/50 p-4"><div class="flex flex-wrap items-center justify-between gap-3"><code id="vm-secret-display" class="text-sm tracking-[.2em] text-slate-500">••••••••••••</code><button type="button" class="btn-secondary" data-reveal-vm-secret>Reveal password</button></div><p id="vm-secret-timer" class="mt-2 hidden text-xs text-amber-200"></p></div><button type="button" class="btn-secondary mt-4" data-reset-vm-password>Set a new password</button><button type="button" class="btn-danger mt-4" data-recover-vm>Offline password recovery</button><button type="button" class="btn-secondary mt-4" data-generate-ssh>Generate SSH key pair</button><div class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-white/[.07] bg-white/[.025] p-4"><div><p class="text-xs uppercase tracking-wider text-slate-500">Vexa Guest Tools</p><p id="vm-guest-tools-status" class="mt-1 text-sm text-slate-300">Not installed</p></div><button type="button" class="btn-secondary px-3 py-2" data-probe-guest-tools disabled>Check connection</button></div></article><article class="panel p-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2>Customer status links</h2><p class="mt-1 text-xs text-slate-500">Scoped and individually revocable</p></div><button type="button" class="btn-primary" data-create-status-link>Create link</button></div><div id="vm-status-links" class="mt-4 divide-y divide-white/[.06]"><p class="py-4 text-sm text-slate-500">Loading links…</p></div></article></div>
+    <article class="panel mt-4 p-4"><div class="flex items-center justify-between"><div><h2>Console links</h2><p class="mt-1 text-xs text-slate-500">VNC sessions expire after 10 minutes.</p></div><button type="button" class="btn-primary" data-vm-console>Open console</button></div><div id="vm-vnc-links" class="mt-4"><p class="text-sm text-slate-500">Opening the console creates a new single-use session.</p></div></article>
   </div>
 
-  <div class="hidden" data-vm-panel="audit"><article class="panel p-5 sm:p-6"><div class="flex items-center justify-between"><div><h2 class="text-lg font-extralight text-white">Audit trail</h2><p class="mt-1 text-xs text-slate-500">Administrative and customer actions for this VM</p></div><button type="button" class="btn-secondary" data-refresh-vm-audit>Refresh</button></div><ol id="vm-audit-list" class="mt-4 divide-y divide-white/[.06]"><li class="py-4 text-sm text-slate-500">Loading audit events…</li></ol></article></div>
+  <div class="hidden" data-vm-panel="audit"><article class="panel p-4"><div class="flex items-center justify-between"><div><h2>Audit trail</h2><p class="mt-1 text-xs text-slate-500">Administrative and customer actions for this VM</p></div><button type="button" class="btn-secondary" data-refresh-vm-audit>Refresh</button></div><ol id="vm-audit-list" class="mt-4 divide-y divide-white/[.06]"><li class="py-4 text-sm text-slate-500">Loading audit events…</li></ol></article></div>
 
-  <div id="vm-more-menu" class="panel fixed right-4 top-24 z-40 hidden w-56 p-2 sm:right-8"><button type="button" class="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-300 hover:bg-white/5" data-vm-power="suspend">Pause guest</button><button type="button" class="hidden w-full rounded-lg px-3 py-2 text-left text-sm text-slate-300 hover:bg-white/5" data-vm-power="resume">Resume guest</button><button type="button" class="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-300 hover:bg-white/5" data-vm-power="hard-stop">Force stop</button><button type="button" class="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-300 hover:bg-white/5" data-vm-power="reset">Hard reboot</button><button type="button" class="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-300 hover:bg-white/5" data-vm-reinstall>Reinstall OS</button><button type="button" class="w-full rounded-lg px-3 py-2 text-left text-sm text-amber-200 hover:bg-amber-300/10" data-vm-maintenance-enable>Enter maintenance</button><button type="button" class="hidden w-full rounded-lg px-3 py-2 text-left text-sm text-amber-200 hover:bg-amber-300/10" data-vm-maintenance-disable>End maintenance</button><div class="my-1 border-t border-white/[.07]"></div><button type="button" class="w-full rounded-lg px-3 py-2 text-left text-sm text-rose-300 hover:bg-rose-400/10" data-vm-delete>Delete virtual machine</button></div>
+  </div>
 </section>
 
-<dialog id="vm-action-dialog" class="w-[min(34rem,calc(100%-2rem))] rounded-2xl border border-white/10 bg-slate-950 p-0 text-slate-100 shadow-2xl backdrop:bg-void/80 backdrop:backdrop-blur-sm"><form id="vm-action-form" class="p-6"><h2 id="vm-action-title" class="text-xl font-extralight text-white"></h2><div id="vm-action-fields" class="mt-5"></div><p id="vm-action-error" class="mt-4 hidden text-sm text-rose-300" role="alert"></p><div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" class="btn-secondary" data-close-vm-action>Cancel</button><button type="submit" class="btn-primary">Continue</button></div></form></dialog>
+<dialog id="vm-action-dialog" aria-labelledby="vm-action-title" class="w-[min(34rem,calc(100%-2rem))]">
+  <form id="vm-action-form" class="p-5">
+    <h2 id="vm-action-title"></h2>
+    <div id="vm-action-fields" class="mt-4"></div>
+    <p id="vm-action-error" class="mt-3 hidden text-sm text-rose-300" role="alert"></p>
+    <div class="mt-5 flex flex-wrap justify-end gap-2">
+      <button type="button" class="btn-secondary" data-close-vm-action>Cancel</button>
+      <button type="submit" class="btn-primary">Continue</button>
+    </div>
+  </form>
+</dialog>
 {% endblock content %}
+{% block scripts %}
+  <script src="/static/js/details.js?v={{ asset_version }}" defer></script>
+  <script src="/static/js/interfaces.js?v={{ asset_version }}" defer></script>
+  <script src="/static/js/backups.js?v={{ asset_version }}" defer></script>
+  <script src="/static/js/media.js?v={{ asset_version }}" defer></script>
+  <script src="/static/js/provision.js?v={{ asset_version }}" defer></script>
+  <script src="/static/js/applications.js?v={{ asset_version }}" defer></script>
+{% endblock scripts %}

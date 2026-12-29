@@ -2,43 +2,136 @@
 {% block title %}Network{% endblock title %}
 {% block page_id %}network{% endblock page_id %}
 {% block breadcrumb %}Network{% endblock breadcrumb %}
+{% block head %}<link rel="stylesheet" href="/static/css/network.css?v={{ asset_version }}">{% endblock head %}
 {% block content %}
-<section aria-labelledby="page-title">
-  <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><p class="text-xs font-normal uppercase tracking-[.22em] text-nebula-300">Connectivity</p><h1 id="page-title" class="mt-2 text-3xl font-hairline text-white sm:text-4xl">Network</h1><p id="network-summary" class="mt-2 text-sm text-slate-400">Discovering interfaces and address pools…</p></div><div class="flex flex-wrap gap-2"><button type="button" class="btn-secondary" data-refresh-network>Refresh</button><button type="button" class="btn-primary" data-open-network-dialog>Add IP range</button></div></div>
-
-  <div class="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4"><article class="card"><p class="text-xs uppercase tracking-wider text-slate-500">Total addresses</p><p id="ip-total" class="mt-3 text-3xl font-hairline text-white">—</p><p id="ip-total-detail" class="mt-2 text-xs text-slate-600">IPv4 + IPv6</p></article><article class="card"><p class="text-xs uppercase tracking-wider text-slate-500">Free</p><p id="ip-free" class="mt-3 text-3xl font-hairline text-emerald-300">—</p><p class="mt-2 text-xs text-slate-600">Ready to assign</p></article><article class="card"><p class="text-xs uppercase tracking-wider text-slate-500">Used</p><p id="ip-used" class="mt-3 text-3xl font-hairline text-orbit-300">—</p><p class="mt-2 text-xs text-slate-600">Assigned to guests</p></article><article class="card"><p class="text-xs uppercase tracking-wider text-slate-500">Reserved</p><p id="ip-reserved" class="mt-3 text-3xl font-hairline text-nebula-300">—</p><p class="mt-2 text-xs text-slate-600">Includes main node IP</p></article></div>
-
-  <section class="mt-6" aria-labelledby="network-pools-title">
-    <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-      <div><h2 id="network-pools-title" class="text-lg font-extralight text-white">IP pools &amp; ranges</h2><p class="mt-1 text-xs text-slate-500">Routing and allocation boundaries available to this node</p></div>
-      <p id="network-pool-count" class="text-xs text-slate-500" aria-live="polite">Loading configured ranges…</p>
+<section id="network-page" aria-labelledby="page-title">
+  <header class="net-row">
+    <div><h1 id="page-title">Network</h1><p id="network-summary" role="status">Loading addresses and interfaces…</p></div>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" class="btn-secondary" data-refresh-network>Refresh</button>
+      <button type="button" class="btn-primary" data-open-network-dialog>Add IP range</button>
     </div>
-    <div id="network-pools-loading" class="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-hidden="true"><div class="skeleton h-56"></div><div class="skeleton h-56"></div><div class="skeleton h-56"></div></div>
-    <div id="network-pools-empty" class="panel mt-4 hidden p-6 text-center"><p class="text-sm text-slate-400">No IP pools are configured yet.</p><button type="button" class="btn-secondary mt-4" data-open-network-dialog>Add the first range</button></div>
-    <div id="network-pool-grid" class="mt-4 hidden grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-live="polite"></div>
+  </header>
+  <p class="panel hidden p-3" role="alert" id="network-error"></p>
+  <dl class="panel net-totals">
+    <div><dt>Tracked addresses</dt><dd id="ip-total">—</dd><dd id="ip-total-detail">IPv4 + IPv6</dd></div>
+    <div><dt>Assignable</dt><dd id="ip-free">—</dd><dd>Available for guests</dd></div>
+    <div><dt>In use</dt><dd id="ip-used">—</dd><dd>Assigned to guests</dd></div>
+    <div><dt>Reserved</dt><dd id="ip-reserved">—</dd><dd>Includes host IPs</dd></div>
+  </dl>
+  <nav class="net-links" aria-label="Network sections">
+    <a href="#addresses">Address inventory</a>
+    <a href="#ip-pools">IP pools</a>
+    <a href="#uplink">Uplink &amp; defaults</a>
+    <a href="#ip-holds">Allocation blocks</a>
+    <a href="/settings#network">IP protection</a>
+  </nav>
+  <article id="addresses" class="panel" aria-labelledby="addresses-title">
+    <header class="net-row p-4">
+      <h2 id="addresses-title">IP address inventory</h2>
+      <div id="ip-filters">
+        <input aria-label="Search addresses" id="ip-search" type="search" class="field" placeholder="Address, CIDR, VM or pool">
+        <select id="ip-status-filter" aria-label="Filter address status" class="field"><option value="">All statuses</option><option value="free">Free</option><option value="reserved">Reserved</option><option value="used">Used</option><option value="main">Main IP</option></select>
+        <select id="ip-family-filter" aria-label="Filter address family" class="field"><option value="">IPv4 + IPv6</option><option value="ipv4">IPv4</option><option value="ipv6">IPv6</option></select>
+      </div>
+    </header>
+    <div id="ip-bulk-toolbar" class="net-row hidden px-4 py-2">
+      <span><span id="ip-selected-count">0</span> selected on this page</span>
+      <div class="flex gap-2"><button class="btn-secondary" data-ip-bulk="reserve">Reserve</button><button class="btn-secondary" data-ip-bulk="release">Release</button></div>
+    </div>
+    <p class="hidden px-4 py-2" id="ip-result" role="status"></p>
+    <div id="network-loading" class="skeleton m-4 h-24" aria-hidden="true"></div>
+    <div id="ip-table-wrap" class="hidden">
+      <div class="overflow-x-auto" tabindex="0" role="region" aria-labelledby="addresses-title">
+        <table class="data-table" data-no-enhance>
+          <caption class="sr-only">Configured IP addresses and associations</caption>
+          <thead><tr>
+            <th scope="col"><input id="select-all-ips" type="checkbox" aria-label="Select eligible addresses on this page"></th>
+            <th scope="col" aria-sort="ascending"><button data-ip-sort="address">Address</button></th>
+            <th scope="col"><button data-ip-sort="pool">Pool / range</button></th>
+            <th scope="col"><button data-ip-sort="status">Status</button></th>
+            <th scope="col"><button data-ip-sort="association">Association</button></th>
+            <th scope="col"><button data-ip-sort="gateway">Gateway / route</button></th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
+          </tr></thead>
+          <tbody id="ip-table-body"></tbody>
+        </table>
+      </div>
+      <div class="net-row px-4 py-2">
+        <span id="ip-page-range" role="status"></span>
+        <div class="flex items-center gap-2">
+          <select aria-label="Addresses per page" id="ip-page-size" class="field"><option>10</option><option selected>25</option><option>50</option><option>100</option></select>
+          <button type="button" class="btn-secondary" id="ip-prev">Previous</button>
+          <button type="button" class="btn-secondary" id="ip-next">Next</button>
+        </div>
+      </div>
+    </div>
+    <div id="network-empty" class="hidden p-5 text-center" role="status"></div>
+  </article>
+
+  <section class="panel" id="ip-pools" aria-labelledby="network-pools-title">
+    <header class="net-row p-4">
+      <h2 id="network-pools-title">IP pools &amp; ranges</h2>
+      <p id="network-pool-count" role="status">Loading ranges…</p>
+    </header>
+    <div id="network-pools-loading" class="skeleton m-4 h-16" aria-hidden="true"></div>
+    <p id="network-pools-empty" class="hidden p-5 text-center">No IP pools configured. Add a range to start assigning addresses.</p>
+    <div id="network-pool-grid" class="hidden overflow-x-auto" tabindex="0" role="region" aria-labelledby="network-pools-title">
+      <table class="data-table">
+        <caption class="sr-only">Network pools</caption>
+        <thead><tr><th>Pool</th><th>Scope</th><th>Gateway</th><th>Bridge</th><th>VLAN</th><th>MTU</th><th>Tracked</th><th>Assignable</th><th>In use</th><th>Reserved</th></tr></thead>
+        <tbody id="pool-table-body"></tbody>
+      </table>
+    </div>
   </section>
-
-  <div class="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(21rem,.65fr)]">
-    <article class="panel min-w-0 p-4 sm:p-5" aria-labelledby="addresses-title">
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><h2 id="addresses-title" class="text-lg font-extralight text-white">IP address inventory</h2><p class="mt-1 text-xs text-slate-500">Public and private IPv4 and IPv6 pools</p></div><div class="flex gap-2"><label><span class="sr-only">Filter address status</span><select id="ip-status-filter" class="field min-w-32"><option value="">All statuses</option><option value="free">Free</option><option value="reserved">Reserved</option><option value="used">Used</option><option value="main">Main IP</option></select></label><label><span class="sr-only">Filter address family</span><select id="ip-family-filter" class="field min-w-28"><option value="">IPv4 + IPv6</option><option value="ipv4">IPv4</option><option value="ipv6">IPv6</option></select></label></div></div>
-      <div class="mt-4 relative"><label for="ip-search" class="sr-only">Search addresses</label><input id="ip-search" type="search" class="field" placeholder="Search address, CIDR, VM or pool…"></div>
-      <div id="ip-bulk-toolbar" class="mt-3 hidden items-center justify-between rounded-xl border border-nebula-400/20 bg-nebula-500/10 px-3 py-2"><span class="text-sm text-nebula-200"><span id="ip-selected-count">0</span> selected</span><div class="flex gap-2"><button class="btn-secondary py-1.5" data-ip-bulk="reserve">Reserve</button><button class="btn-secondary py-1.5" data-ip-bulk="release">Release</button></div></div>
-      <div id="network-loading" class="mt-5 space-y-3"><div class="skeleton h-14"></div><div class="skeleton h-14"></div><div class="skeleton h-14"></div></div>
-      <div id="ip-table-wrap" class="table-shell mt-5 hidden overflow-x-auto"><table class="data-table min-w-[850px]"><caption class="sr-only">Configured IP addresses and their association status</caption><thead><tr><th class="w-12"><input id="select-all-ips" type="checkbox" aria-label="Select all visible addresses"></th><th scope="col">Address</th><th scope="col">Pool / range</th><th scope="col">Status</th><th scope="col">Association</th><th scope="col">Gateway / route</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody id="ip-table-body"></tbody></table></div>
-      <div id="network-empty" class="mt-5 hidden rounded-xl border border-dashed border-white/10 p-8 text-center"><h3 class="text-lg font-normal text-white">No address pools configured</h3><p class="mt-2 text-sm text-slate-400">Add a CIDR or explicit range before assigning public addresses to guests.</p><button type="button" class="btn-primary mt-5" data-open-network-dialog>Add IP range</button></div>
+  <div id="uplink" class="grid gap-4 lg:grid-cols-2">
+    <article class="panel p-4">
+      <header class="net-row"><div><h2>Node uplink</h2><p id="uplink-name" class="font-mono">Detecting…</p></div><span id="uplink-status" class="badge">Unknown</span></header>
+      <dl id="uplink-facts" class="mt-3"></dl>
+      <dl class="mt-4 grid grid-cols-2 gap-3"><div><dt>Receive</dt><dd id="uplink-rx">—</dd></div><div><dt>Transmit</dt><dd id="uplink-tx">—</dd></div></dl>
     </article>
-
-    <aside class="space-y-6">
-      <article class="panel p-5"><div class="flex items-center justify-between"><div><h2 class="text-lg font-extralight text-white">Node uplink</h2><p id="uplink-name" class="mt-1 font-mono text-xs text-slate-500">Detecting…</p></div><span id="uplink-status" class="badge border-white/10 text-slate-400">Unknown</span></div><dl id="uplink-facts" class="mt-4 divide-y divide-white/[.06]"><div class="flex justify-between gap-4 py-3"><dt class="text-sm text-slate-500">Main IP</dt><dd class="text-right font-mono text-sm text-slate-300">—</dd></div><div class="flex justify-between gap-4 py-3"><dt class="text-sm text-slate-500">Gateway</dt><dd class="text-right font-mono text-sm text-slate-300">—</dd></div><div class="flex justify-between gap-4 py-3"><dt class="text-sm text-slate-500">MTU</dt><dd class="text-right text-sm text-slate-300">—</dd></div></dl><div class="mt-4 grid grid-cols-2 gap-3"><div class="rounded-xl bg-white/[.025] p-3"><p class="text-[10px] uppercase tracking-wider text-slate-600">Receive</p><p id="uplink-rx" class="mt-1 text-sm font-normal text-orbit-300">—</p></div><div class="rounded-xl bg-white/[.025] p-3"><p class="text-[10px] uppercase tracking-wider text-slate-600">Transmit</p><p id="uplink-tx" class="mt-1 text-sm font-normal text-nebula-300">—</p></div></div></article>
-      <form id="network-defaults-form" class="panel p-5"><div><h2 class="text-lg font-extralight text-white">VM defaults</h2><p class="mt-1 text-xs text-slate-500">Applied when a VM does not override them</p></div><div class="mt-5 space-y-4"><div><label class="label" for="default-dns-v4">DNS resolvers</label><textarea id="default-dns-v4" name="dns_servers" class="field min-h-24 resize-y font-mono text-xs" placeholder="1.1.1.1&#10;2606:4700:4700::1111"></textarea></div><div class="grid grid-cols-2 gap-3"><label><span class="label">Speed (Mbit/s)</span><input name="default_port_limit_mbps" type="number" class="field" min="1"></label><label><span class="label">Traffic allowance (GiB)</span><input name="default_traffic_quota_gb" type="number" class="field" min="1"><span class="mt-1.5 block text-xs text-slate-600">Positive by default; unlimited requires explicit main-admin approval.</span></label></div><label class="flex items-start gap-3"><input name="allow_unlimited_traffic" type="checkbox" class="mt-1"><span class="text-xs leading-5 text-slate-500">Allow unlimited VM traffic (main administrator only)</span></label><label><span class="label">Default bridge</span><input name="default_bridge" class="field font-mono"></label></div><button type="submit" class="btn-primary mt-5 w-full">Save defaults</button></form>
-    </aside>
+    <form id="network-defaults-form" class="panel p-4">
+      <h2>New VM defaults</h2>
+      <p>Changes apply to new VMs only.</p>
+      <fieldset class="mt-4 grid gap-3 sm:grid-cols-2" disabled>
+        <label><span class="label">DNS resolvers</span><textarea id="default-dns-v4" name="dns_servers" class="field font-mono" rows="2" placeholder="One IP per line"></textarea></label>
+        <label><span class="label">Default bridge</span><input name="default_bridge" maxlength="15" required class="field font-mono"></label>
+        <label><span class="label">Speed (Mbit/s)</span><input name="default_port_limit_mbps" type="number" class="field" min="1" max="100000" required></label>
+        <label><span class="label">Traffic allowance (GiB)</span><input name="default_traffic_quota_gb" type="number" class="field" min="0" step="any" required><span class="mt-1.5 block text-xs text-slate-600">For new VMs only. Set to 0 for unlimited traffic when approved.</span></label>
+        <label class="flex items-center gap-2 sm:col-span-2"><input name="allow_unlimited_traffic" type="checkbox">Allow unlimited VM traffic (main administrator only)</label>
+        <div class="sm:col-span-2 text-right"><button type="submit" class="btn-primary">Save defaults</button></div>
+      </fieldset>
+    </form>
   </div>
-
-  <section class="panel mt-6 p-5 sm:p-6" aria-labelledby="blacklist-title">
-    <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between"><div><h2 id="blacklist-title" class="text-lg font-extralight text-white">IP acquisition blacklist</h2><p class="mt-1 text-xs text-slate-500">Active IPv4/IPv6 addresses and CIDRs cannot be assigned to any VM. Existing assignments are not disconnected.</p></div><span class="badge border-amber-300/20 text-amber-200">Allocation control</span></div>
-    <div class="mt-5 grid gap-5 lg:grid-cols-[minmax(18rem,.55fr)_minmax(0,1.45fr)]"><form id="ip-blacklist-form" class="rounded-xl border border-white/[.07] p-4"><label><span class="label">Address or CIDR</span><input name="cidr" class="field font-mono" placeholder="203.0.113.44 or 2001:db8::/64" required></label><label class="mt-3 block"><span class="label">Reason</span><textarea name="reason" class="field min-h-20 resize-y" required placeholder="Abuse history or datacenter hold"></textarea></label><button type="submit" class="btn-primary mt-4 w-full">Blacklist address</button></form><div id="ip-blacklist-list" class="divide-y divide-white/[.06]"><p class="py-4 text-sm text-slate-500">Loading blacklist…</p></div></div>
+  <section id="ip-holds" class="panel p-4" aria-labelledby="blacklist-title">
+    <h2 id="blacklist-title">Allocation blocks</h2>
+    <p>Prevent new assignments for an IPv4 or IPv6 address or CIDR. Existing associations stay connected.</p>
+    <div class="mt-4 grid gap-5 lg:grid-cols-[minmax(16rem,1fr)_minmax(0,2fr)]">
+      <form id="ip-blacklist-form" class="space-y-3">
+        <label class="block"><span class="label">Address or CIDR</span><input name="cidr" class="field font-mono" placeholder="203.0.113.44 or 2001:db8::/64" required></label>
+        <label class="block"><span class="label">Reason</span><textarea name="reason" class="field" required placeholder="Abuse report or provider hold"></textarea></label>
+        <button type="submit" class="btn-primary">Block assignment</button>
+      </form>
+      <div id="ip-blacklist-list" role="status">Loading allocation blocks…</div>
+    </div>
   </section>
 </section>
 
-<dialog id="network-dialog" class="w-[min(38rem,calc(100%-2rem))] rounded-2xl border border-white/10 bg-slate-950 p-0 text-slate-100 shadow-2xl backdrop:bg-void/80 backdrop:backdrop-blur-sm"><form id="network-range-form" class="p-6" novalidate><div class="flex items-start justify-between gap-4"><div><p class="text-[10px] uppercase tracking-[.22em] text-nebula-300">Address pool</p><h2 class="mt-1 text-xl font-extralight text-white">Add IP range</h2></div><button type="button" class="btn-secondary h-9 w-9 p-0" data-close-network-dialog aria-label="Close">×</button></div><div class="mt-6 grid gap-5 sm:grid-cols-2"><label class="sm:col-span-2"><span class="label">Pool name</span><input name="name" class="field" required placeholder="Public IPv4 /24"></label><label class="sm:col-span-2"><span class="label">CIDR or range</span><input name="cidr" class="field font-mono" required placeholder="203.0.113.0/24 or 2001:db8::/64" aria-describedby="cidr-help"><span id="cidr-help" class="mt-1.5 block text-xs text-slate-600">Overlapping ranges are rejected.</span></label><label><span class="label">Gateway</span><input name="gateway" class="field font-mono" placeholder="Detected when possible"></label><label><span class="label">Scope</span><select name="scope" class="field"><option value="public">Public</option><option value="private">Private</option></select></label><label><span class="label">Bridge</span><input name="bridge" class="field font-mono" placeholder="Use node default"></label><label><span class="label">MTU</span><input name="mtu" type="number" class="field" min="576" max="9216" value="1500"></label><label class="sm:col-span-2"><span class="label">Reserved addresses</span><textarea name="reserved" class="field min-h-20 resize-y font-mono text-xs" placeholder="One address or range per line"></textarea></label></div><p id="network-dialog-error" class="mt-4 hidden text-sm text-rose-300" role="alert"></p><div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" class="btn-secondary" data-close-network-dialog>Cancel</button><button type="submit" class="btn-primary">Add range</button></div></form></dialog>
+<dialog id="network-dialog" class="w-[min(38rem,calc(100%-2rem))] p-0" aria-labelledby="pool-dialog-title">
+  <form id="network-range-form" class="p-5">
+    <div class="flex items-center justify-between"><h2 id="pool-dialog-title">Add IP range</h2><button type="button" class="btn-secondary" data-close-network-dialog aria-label="Close">×</button></div>
+    <div class="mt-4 grid gap-4 sm:grid-cols-2">
+      <label><span class="label">Pool name</span><input name="name" class="field" required maxlength="128" placeholder="Public IPv4"></label>
+      <label><span class="label">Scope</span><select name="scope" class="field"><option value="public">Public</option><option value="private">Private</option></select></label>
+      <label class="sm:col-span-2"><span class="label">IPv4 or IPv6 CIDR</span><input name="cidr" class="field font-mono" required placeholder="203.0.113.0/24 or 2001:db8::/64" aria-describedby="cidr-help"><span id="cidr-help" class="mt-1 block text-xs text-slate-500">Ranges must not overlap. Pools with more than 4,096 addresses initially track only reservations and the gateway.</span></label>
+      <label><span class="label">Gateway</span><input name="gateway" class="field font-mono" placeholder="Optional, inside this CIDR"></label>
+      <label><span class="label">Bridge</span><input name="bridge" maxlength="15" class="field font-mono" placeholder="Use node default"></label>
+      <label><span class="label">MTU</span><input name="mtu" type="number" class="field" min="576" max="9216" value="1500" required></label>
+      <label><span class="label">VLAN ID</span><input name="vlan_id" type="number" class="field" min="1" max="4094" placeholder="Optional"><span class="mt-1 block text-xs text-slate-500">Inventory only. Configure tagging on the interface.</span></label>
+      <label class="sm:col-span-2"><span class="label">Reserved addresses</span><textarea name="reserved" class="field font-mono" placeholder="One address, start-end range or small CIDR per line"></textarea></label>
+    </div>
+    <p id="network-dialog-error" class="mt-3 hidden text-sm text-rose-300" role="alert"></p>
+    <div class="mt-4 flex justify-end gap-2"><button type="button" class="btn-secondary" data-close-network-dialog>Cancel</button><button type="submit" class="btn-primary">Add range</button></div>
+  </form>
+</dialog>
 {% endblock content %}

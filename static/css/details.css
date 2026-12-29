@@ -1,0 +1,48 @@
+.vm-detail, .vm-detail .panel, .vm-detail label { min-width: 0 }
+.vm-detail small { display: block; margin-top: .3rem; font-size: .75rem; color: var(--muted); line-height: 1.5 }
+.vm-tabs { margin: 1rem 0; display: flex; gap: 1.3rem; overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid var(--line) }
+.vm-tabs button { color: var(--muted); padding: .7rem 0; white-space: nowrap; border-bottom: 2px solid transparent; font-size: .8125rem; font-weight: 500 }
+.vm-tabs button:hover { color: var(--text) }
+.vm-tabs button:focus-visible { outline-offset: -2px }
+.vm-tabs [aria-selected=true] { border-color: var(--accent); color: var(--accent) }
+.vm-readings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); font-variant-numeric: tabular-nums }
+.vm-readings > div { display: flex; flex-direction: column; gap: .5rem; padding: 1rem; border-inline-start: 1px solid var(--line) }
+.vm-readings > div:first-child { border: none }
+.vm-readings p { color: var(--muted); font-size: .75rem; overflow-wrap: anywhere }
+.vm-readings p:first-child { font-weight: 500 }
+.vm-readings p:last-child { margin-top: auto }
+.vm-readings strong { font-size: 1.25rem; font-weight: 600; line-height: 1.2; letter-spacing: -.02em }
+.vm-readings .metric-track { height: .25rem }
+.vm-readings #vm-metric-ram-bar { background: var(--success) }
+.vm-facts > div { display: flex; justify-content: space-between; padding: .55rem 0; gap: .75rem; font-size: .8125rem; border-bottom: 1px solid var(--line) }
+.vm-facts > div:last-child { border: none; padding-bottom: 0 }
+.vm-facts dt { color: var(--muted) }
+.vm-facts dd { text-align: right; font-weight: 500; overflow-wrap: anywhere }
+.vm-facts [data-enabled="true"] { color: var(--success) }
+.vm-facts [data-enabled="false"] { color: var(--muted) }
+#vm-power-actions[inert] { visibility: hidden }
+#vm-panels[inert] { opacity: .55 }
+#vm-summary span, #vm-secret-display, #vm-guest-tools-status, #vm-audit-list { overflow-wrap: anywhere }
+#vm-metrics-group, #vm-metrics-range { width: auto }
+#vm-more-menu { max-height: min(24rem,60vh); overflow-y: auto; box-shadow: 0 6px 18px #06173421 }
+#vm-more-menu button { width: 100%; text-align: left; padding: .5rem .7rem; font-size: .8125rem; border-radius: 4px }
+#vm-more-menu button:hover { background: var(--subtle) }
+#vm-more-menu [data-vm-delete] { color: var(--danger); border-top: 1px solid var(--line) }
+#vm-action-dialog { max-height: 90dvh; overflow: auto }
+#vm-action-dialog form > div:last-child { position: sticky; bottom: -1.25rem; margin-inline: -1.25rem; margin-bottom: -1.25rem; padding: .875rem 1.25rem; background: var(--surface); border-top: 1px solid var(--line) }
+#vm-snapshot-list td:nth-child(2) { white-space: normal; overflow-wrap: anywhere; min-width: 9rem }
+@media (max-width: 850px) {
+  .vm-readings { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .vm-readings > div { padding: .75rem }
+  .vm-readings > div:nth-child(odd) { border-inline-start: none }
+  .vm-readings > div:nth-child(n+3) { border-top: 1px solid var(--line) }
+}
+@media (max-width: 510px) {
+  .vm-readings strong { font-size: 1.05rem }
+  #vm-power-actions { position: relative; width: 100% }
+  #vm-power-actions .relative { position: static }
+  #vm-power-actions button { padding-inline: .6rem }
+  #vm-more-menu { left: auto; right: 0; top: 100% }
+  #vm-status-links > div { flex-wrap: wrap }
+  #vm-performance-chart { height: 13rem }
+}

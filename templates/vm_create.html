@@ -2,78 +2,195 @@
 {% block title %}Create virtual machine{% endblock title %}
 {% block page_id %}vm-create{% endblock page_id %}
 {% block breadcrumb %}Virtual machines / Create{% endblock breadcrumb %}
+{% block head %}
+<link rel="stylesheet" href="/static/css/create.css?v={{ asset_version }}">
+<link rel="stylesheet" href="/static/css/applications.css?v={{ asset_version }}">
+{% endblock head %}
+{% block scripts %}
+<script src="/static/js/create.js?v={{ asset_version }}" defer></script>
+<script src="/static/js/resource-profiles.js?v={{ asset_version }}" defer></script>
+<script src="/static/js/interfaces.js?v={{ asset_version }}" defer></script>
+<script src="/static/js/provision.js?v={{ asset_version }}" defer></script>
+<script src="/static/js/applications.js?v={{ asset_version }}" defer></script>
+{% endblock scripts %}
 {% block content %}
-<section aria-labelledby="create-page-title">
-  <div class="opacity-60 blur-[1px]" aria-hidden="true"><p class="text-xs font-normal uppercase tracking-[.22em] text-plasma-300">Compute</p><h1 id="create-page-title" class="mt-2 text-3xl font-hairline text-white">Virtual machines</h1><div class="panel mt-6 h-52"></div></div>
-
-  <dialog id="vm-create-dialog" open class="fixed inset-0 z-50 m-auto h-[min(92vh,58rem)] w-[min(64rem,calc(100%-1rem))] max-w-none overflow-hidden rounded-2xl border border-white/10 bg-slate-950 p-0 text-slate-100 shadow-2xl backdrop:bg-void/85 backdrop:backdrop-blur-sm sm:w-[min(64rem,calc(100%-2rem))]" aria-labelledby="create-title">
-    <form id="vm-create-form" class="grid h-full grid-rows-[auto_minmax(0,1fr)_auto]" novalidate>
-      <header class="flex items-start justify-between gap-4 border-b border-white/[.07] px-5 py-4 sm:px-7 sm:py-5">
-        <div><p class="text-[10px] font-normal uppercase tracking-[.22em] text-orbit-300">New guest</p><h1 id="create-title" class="mt-1 text-xl font-extralight text-white sm:text-2xl">Create virtual machine</h1><p id="create-step-label" class="mt-1 text-xs text-slate-500">Step 1 of 6 · Identity</p></div>
-        <a href="/vms" class="btn-secondary h-10 w-10 p-0" aria-label="Close creation wizard"><svg viewBox="0 0 24 24" class="h-5 w-5 fill-none stroke-current" stroke-width="1.8"><path d="m6 6 12 12M18 6 6 18"/></svg></a>
-      </header>
-
-      <div class="grid min-h-0 md:grid-cols-[12rem_minmax(0,1fr)]">
-        <nav class="hidden border-r border-white/[.07] bg-white/[.018] p-4 md:block" aria-label="Creation steps"><ol id="create-step-nav" class="space-y-1"><li><button type="button" class="w-full rounded-xl bg-plasma-500/15 px-3 py-2.5 text-left text-sm font-normal text-white ring-1 ring-plasma-400/20" data-go-step="1"><span class="mr-2 text-plasma-300">01</span>Identity</button></li><li><button type="button" class="w-full rounded-xl px-3 py-2.5 text-left text-sm text-slate-500" data-go-step="2"><span class="mr-2">02</span>Image</button></li><li><button type="button" class="w-full rounded-xl px-3 py-2.5 text-left text-sm text-slate-500" data-go-step="3"><span class="mr-2">03</span>Resources</button></li><li><button type="button" class="w-full rounded-xl px-3 py-2.5 text-left text-sm text-slate-500" data-go-step="4"><span class="mr-2">04</span>Network</button></li><li><button type="button" class="w-full rounded-xl px-3 py-2.5 text-left text-sm text-slate-500" data-go-step="5"><span class="mr-2">05</span>Access</button></li><li><button type="button" class="w-full rounded-xl px-3 py-2.5 text-left text-sm text-slate-500" data-go-step="6"><span class="mr-2">06</span>Review</button></li></ol><div id="create-capacity" class="mt-6 rounded-xl border border-white/[.07] bg-white/[.025] p-3 text-xs text-slate-500">Loading node capacity…</div></nav>
-
-        <div id="create-step-scroll" class="min-h-0 overflow-y-auto p-5 sm:p-7">
-          <section data-create-step="1" aria-labelledby="identity-title">
-            <div class="max-w-2xl"><h2 id="identity-title" class="text-lg font-normal text-white">Identity</h2><p class="mt-1 text-sm text-slate-400">Choose names that remain clear in logs, DNS and the hypervisor.</p>
-              <div class="mt-6 grid gap-5 sm:grid-cols-2"><div><label class="label" for="create-name">VM name</label><input id="create-name" name="name" class="field" required maxlength="63" pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}" placeholder="web-01" aria-describedby="create-name-help"><p id="create-name-help" class="mt-1.5 text-xs text-slate-600">Letters, numbers, periods, underscores and hyphens.</p></div><div><label class="label" for="create-hostname">Hostname</label><input id="create-hostname" name="hostname" class="field" required maxlength="253" placeholder="web-01.example.net"></div><div><label class="label" for="create-owner">Owner / service reference</label><input id="create-owner" name="owner" class="field" placeholder="customer-1042"></div><div><label class="label" for="create-tags">Tags</label><input id="create-tags" name="tags" class="field" placeholder="production, web"></div></div>
-              <div class="mt-5"><label class="label" for="create-description">Description</label><textarea id="create-description" name="description" class="field min-h-24 resize-y" placeholder="Purpose, workload or customer notes"></textarea></div>
-              <label class="mt-5 flex cursor-pointer items-start gap-3 rounded-xl border border-white/[.07] bg-white/[.025] p-4"><input id="create-autostart" name="autostart" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-white/20 bg-white/5 text-plasma-500" checked><span><span class="block text-sm font-normal text-slate-200">Start with the node</span><span class="mt-1 block text-xs text-slate-500">Register this domain for libvirt autostart after the KVM host boots.</span></span></label>
+<section aria-labelledby="create-title" class="builder">
+  <header class="flex items-center justify-between gap-3 mb-4">
+    <div>
+      <h1 id="create-title">Create virtual machine</h1>
+      <p id="create-step-label" class="builder-hint" aria-live="polite">Step 1 of 6 · General</p>
+    </div>
+    <a href="/vms" class="btn-secondary">Cancel</a>
+  </header>
+  <form id="vm-create-form" class="panel" method="post" novalidate>
+    <nav aria-label="Creation steps" id="create-step-nav">
+      <button type="button" data-go-step="1" aria-current="step"><span>1</span>General</button>
+      <button type="button" data-go-step="2"><span>2</span>OS &amp; boot</button>
+      <button type="button" data-go-step="3"><span>3</span>Resources</button>
+      <button type="button" data-go-step="4"><span>4</span>Network</button>
+      <button type="button" data-go-step="5"><span>5</span>Guest setup</button>
+      <button type="button" data-go-step="6"><span>6</span>Review</button>
+    </nav>
+    <div class="builder-workspace">
+      <div id="create-step-scroll">
+        <section data-create-step="1" aria-labelledby="identity-title">
+          <h2 id="identity-title" tabindex="-1">General</h2>
+          <div class="builder-fields">
+            <div>
+              <label class="label" for="create-name">VM name</label>
+              <input id="create-name" name="name" class="field" required maxlength="63" pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{0,62}" placeholder="web-01" aria-describedby="create-name-help" autocomplete="off">
+              <p id="create-name-help" class="builder-hint">Start with a letter or number. Use dots, underscores or hyphens as separators.</p>
             </div>
-          </section>
+            <label><span class="label">Hostname</span>
+              <input id="create-hostname" name="hostname" class="field" required maxlength="253" placeholder="web-01.example.net" autocomplete="off">
+            </label>
+            <label><span class="label">Owner or service reference</span><input name="owner" id="create-owner" class="field" placeholder="Optional" maxlength="128"></label>
+            <label><span class="label">Tags</span><input id="create-tags" name="tags" class="field" placeholder="production, web" maxlength="512"></label>
+            <label class="builder-wide"><span class="label">Notes</span><textarea name="description" id="create-description" class="field resize-y" rows="2" maxlength="4096" placeholder="Purpose, workload or support notes"></textarea></label>
+          </div>
+          <h3 class="builder-title">Startup</h3>
+          <div class="builder-fields">
+            <label class="builder-check"><input name="start_after_create" type="checkbox" checked>
+              <span>Start after creation<small>Boot once the domain is ready.</small></span></label>
+            <label class="builder-check"><input id="create-autostart" name="autostart" type="checkbox" checked>
+              <span>Start with the node<small>Use libvirt autostart after a host reboot.</small></span></label>
+          </div>
+        </section>
 
-          <section data-create-step="2" class="hidden" aria-labelledby="image-title">
-            <h2 id="image-title" class="text-lg font-normal text-white">Installation image</h2><p class="mt-1 text-sm text-slate-400">Choose an image and inspect its automation support before creating the guest.</p>
-            <div class="mt-5 relative"><label for="image-search" class="sr-only">Search images</label><input id="image-search" class="field" type="search" placeholder="Search distributions, versions or architectures…"></div>
-            <div id="create-images-loading" class="mt-4 grid gap-3 sm:grid-cols-2"><div class="skeleton h-28"></div><div class="skeleton h-28"></div></div>
-            <div id="create-image-grid" class="mt-4 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Available images"></div>
-            <p id="create-images-empty" class="panel mt-4 hidden p-6 text-center text-sm text-slate-400">No ready images are available. <a href="/isos" class="font-normal text-orbit-300">Import an image first.</a></p>
-            <details class="mt-5 rounded-xl border border-white/[.07] bg-white/[.02] p-4"><summary class="cursor-pointer text-sm font-normal text-slate-300">Advanced boot options</summary><div class="mt-4 grid gap-4 sm:grid-cols-2"><label><span class="label">Firmware</span><select name="firmware" class="field"><option value="auto">Automatic</option><option value="uefi">UEFI</option><option value="bios">Legacy BIOS</option></select></label><label><span class="label">Machine type</span><select name="machine_type" class="field"><option value="q35">Q35</option><option value="i440fx">i440FX</option></select></label></div></details>
-          </section>
+        <section data-create-step="2" class="hidden" aria-labelledby="image-title">
+          <div class="flex justify-between items-center gap-3 flex-wrap">
+            <h2 id="image-title" tabindex="-1">Operating system</h2>
+            <a class="btn-secondary" href="/isos" target="_blank" rel="noopener">Import image or ISO ↗</a>
+          </div>
+          <label class="sr-only" for="image-search">Search installation images</label>
+          <input id="image-search" class="field mt-3" type="search" placeholder="Search distribution, version or architecture">
+          <div id="create-images-loading" class="skeleton h-24 mt-3" role="status"><span class="sr-only">Loading images</span></div>
+          <div id="create-image-grid" role="radiogroup" aria-label="Available images"></div>
+          <p id="create-images-empty" class="hidden builder-notice" role="status">No images match. Check the search or <a href="/isos">import an OS template</a>.</p>
+          <p id="create-filter-selection" class="builder-hint" role="status"></p>
+          <p id="create-image-note" class="builder-hint" role="status"></p>
+          <h3 class="builder-title">Firmware &amp; boot</h3>
+          <div class="builder-fields">
+            <label><span class="label">Firmware</span><select name="firmware" class="field"><option value="auto">Use image default</option><option value="uefi">UEFI</option><option value="bios">Legacy BIOS</option></select></label>
+            <label><span class="label">Machine type</span><select name="machine_type" class="field"><option value="q35">Q35</option><option value="i440fx">i440FX</option></select></label>
+          </div>
+          <div id="hardware-boot" class="builder-fields"></div>
+          <h3 class="builder-title">Security</h3>
+          <div id="hardware-security" class="builder-fields"></div>
+        </section>
 
-          <section data-create-step="3" class="hidden" aria-labelledby="resources-title">
-            <h2 id="resources-title" class="text-lg font-normal text-white">Compute and storage</h2><p class="mt-1 text-sm text-slate-400">Schedulable limits apply the administrator's CPU and balloon-backed memory overcommit policy while retaining host headroom.</p>
-            <div class="mt-6 grid gap-5 sm:grid-cols-3"><div><label for="create-cpu" class="label">vCPU cores</label><input id="create-cpu" name="cpu" type="number" class="field" min="1" max="256" step="1" value="1" required></div><div><label for="create-ram" class="label">Memory (MiB)</label><input id="create-ram" name="ram_mb" type="number" class="field" min="256" step="256" value="512" required></div><div><label for="create-disk" class="label">Disk (GiB)</label><input id="create-disk" name="disk_gb" type="number" class="field" min="5" step="1" value="10" required></div></div>
-            <div class="mt-5 grid gap-3 sm:grid-cols-2"><div class="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><p class="label">Compute profile</p><p class="text-sm text-slate-300">Host-passthrough CPU · VirtIO balloon</p></div><div class="rounded-xl border border-white/[.07] bg-white/[.025] p-4"><p class="label">Managed disk profile</p><p class="text-sm text-slate-300">qcow2 · VirtIO · native I/O · discard</p></div></div>
-          </section>
+        <section data-create-step="3" class="hidden" aria-labelledby="resources-title">
+          <h2 id="resources-title" tabindex="-1">Compute &amp; storage</h2>
+          <div class="builder-fields builder-three">
+            <label><span class="label">vCPUs</span><input id="create-cpu" name="cpu" type="number" class="field" min="1" max="512" value="1" required></label>
+            <label><span class="label">Memory (MiB)</span><input id="create-ram" name="ram_mb" type="number" class="field" min="256" step="256" value="512" required></label>
+            <label><span class="label">Disk (GiB)</span><input id="create-disk" name="disk_gb" type="number" class="field" min="5" value="10" required></label>
+          </div>
+          <div id="resource-profiles" class="mt-3"></div>
+          <p id="hardware-note" class="builder-notice" role="status">Checking host features…</p>
+          <div id="hardware-primary" class="builder-fields"></div>
+          <details class="builder-group"><summary>CPU topology, scheduling &amp; affinity</summary>
+            <div id="hardware-topology" class="builder-fields builder-three"></div>
+            <p id="hardware-topology-note" class="builder-hint" role="status"></p>
+            <div id="hardware-cpu" class="builder-fields"></div>
+          </details>
+          <details class="builder-group"><summary>Memory &amp; NUMA</summary><div id="hardware-memory" class="builder-fields"></div></details>
+          <details class="builder-group"><summary>Storage performance</summary><div id="hardware-storage" class="builder-fields"></div></details>
+          <details class="builder-group"><summary>Monitoring &amp; advanced configuration</summary>
+            <p class="builder-hint">Vexa samples host and domain metrics automatically. Guest metrics depend on drivers installed in the guest.</p>
+            <div id="hardware-advanced" class="builder-fields"></div>
+          </details>
+        </section>
 
-          <section data-create-step="4" class="hidden" aria-labelledby="network-title">
-            <h2 id="network-title" class="text-lg font-normal text-white">Network</h2><p class="mt-1 text-sm text-slate-400">Assign public and private dual-stack addresses and limits.</p>
-            <fieldset class="mt-6"><legend class="label">Public address assignment</legend><div class="grid gap-3 sm:grid-cols-2"><label class="cursor-pointer rounded-xl border border-plasma-400/30 bg-plasma-500/10 p-4"><input type="radio" name="ip_mode" value="auto" class="mr-2" checked><span class="text-sm font-normal text-white">Automatic</span><span class="mt-1 block text-xs text-slate-500">Use the first free public address, preferring IPv4.</span></label><label class="cursor-pointer rounded-xl border border-white/[.07] bg-white/[.025] p-4"><input type="radio" name="ip_mode" value="manual" class="mr-2"><span class="text-sm font-normal text-white">Choose addresses</span><span class="mt-1 block text-xs text-slate-500">Select one or more free IPv4 or IPv6 addresses.</span></label></div></fieldset>
-            <div id="manual-addresses" class="mt-5 hidden"><label for="create-addresses" class="label">Public addresses</label><select id="create-addresses" name="ip_addresses" class="field min-h-28" multiple aria-describedby="address-help"></select><p id="address-help" class="mt-1.5 text-xs text-slate-600">The first selected address becomes primary.</p></div>
-            <div class="mt-5 grid gap-5 sm:grid-cols-2"><label><span class="label">Private network</span><select id="create-private-network" name="private_network" class="field"><option value="">None</option></select></label><label><span class="label">DNS mode</span><select id="create-dns-mode" name="dns_mode" class="field"><option value="inherit">Inherit node defaults</option><option value="custom">Custom resolvers</option></select></label></div>
-            <div id="custom-dns" class="mt-5 hidden"><label for="create-dns" class="label">DNS servers</label><input id="create-dns" name="dns_servers" class="field font-mono" placeholder="1.1.1.1, 2606:4700:4700::1111"></div>
-            <div class="mt-5 grid gap-5 sm:grid-cols-2"><label><span class="label">Port speed (Mbit/s)</span><input name="port_limit_mbps" type="number" class="field" min="1" value="10000"></label><label><span class="label">Traffic allowance (GiB)</span><input name="traffic_quota_gb" type="number" class="field" min="1" value="1024" aria-describedby="quota-help"><span id="quota-help" class="mt-1.5 block text-xs text-slate-600">Positive quota required unless unlimited traffic has been explicitly enabled by the main administrator.</span></label></div>
-            <details class="mt-5 rounded-xl border border-white/[.07] bg-white/[.02] p-4"><summary class="cursor-pointer text-sm font-normal text-slate-300">Advanced network</summary><div class="mt-4"><label><span class="label">MAC address</span><input name="mac_address" class="field font-mono" placeholder="Automatic"></label><p class="mt-3 text-xs leading-5 text-slate-600">The VM attaches to the selected libvirt bridge. Configure host firewall policy outside Vexa-VM for this release.</p></div></details>
-          </section>
-
-          <section data-create-step="5" class="hidden" aria-labelledby="access-title">
-            <h2 id="access-title" class="text-lg font-normal text-white">Guest access</h2><p class="mt-1 text-sm text-slate-400">Automatic images receive these values through cloud-init; credentials are encrypted at rest and never embedded in page HTML.</p>
-            <div id="create-manual-access-notice" class="mt-6 hidden rounded-xl border border-amber-300/20 bg-amber-300/[.07] p-4 text-sm leading-6 text-amber-100">This is a manual installer image. Set the administrator account inside the installer through VNC; Vexa-VM will not invent or store a password it cannot inject.</div>
-            <div id="create-automated-access">
-              <div class="mt-6 grid gap-5 sm:grid-cols-2"><div><label for="create-user" class="label">Administrator user</label><input id="create-user" name="username" class="field" value="root" maxlength="64" pattern="[A-Za-z0-9._][A-Za-z0-9._-]{0,63}" autocomplete="off" required><p class="mt-1.5 text-xs text-slate-600">Defaults to Administrator for Windows images and root for Linux images.</p></div><div><label for="create-password" class="label">Initial password</label><div class="flex gap-2"><input id="create-password" name="password" type="password" class="field" minlength="12" autocomplete="new-password" required><button type="button" class="btn-secondary shrink-0" data-generate-password="create-password">Generate</button><button type="button" class="btn-secondary h-11 w-11 shrink-0 p-0" data-toggle-input="create-password" aria-label="Show password" aria-pressed="false">⌁</button></div></div></div>
-              <div class="mt-5"><label for="create-ssh-keys" class="label">SSH public keys</label><button type="button" class="btn-secondary mb-2" data-generate-ssh>Generate SSH key pair</button><textarea id="create-ssh-keys" name="ssh_keys" class="field min-h-28 resize-y font-mono text-xs" placeholder="ssh-ed25519 AAAA…"></textarea></div>
-              <label class="mt-5 flex items-start gap-3 rounded-xl border border-orbit-300/20 bg-orbit-400/[.07] p-4"><input id="create-guest-tools" name="install_guest_tools" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-white/20 bg-white/5 text-plasma-500"><span><span class="block text-sm font-normal text-slate-200">Install Vexa Guest Tools</span><span id="create-guest-tools-status" class="mt-1 block text-xs text-slate-500">Choose a supported automated image to enable authenticated live password, DNS and SSH-key changes. Disabled by default.</span></span></label>
+        <section data-create-step="4" class="hidden" aria-labelledby="network-title">
+          <h2 id="network-title" tabindex="-1">Network</h2>
+          <fieldset class="mt-4">
+            <legend class="label">Address assignment</legend>
+            <div class="builder-fields builder-three">
+              <label class="builder-check"><input type="radio" name="ip_mode" value="auto" checked><span>Automatic<small id="create-auto-address">First available public IP</small></span></label>
+              <label class="builder-check"><input type="radio" name="ip_mode" value="manual"><span>Choose addresses<small>IPv4 and IPv6 from inventory</small></span></label>
+              <label class="builder-check"><input type="radio" name="ip_mode" value="none"><span>Unassigned<small>No public IP reservation</small></span></label>
             </div>
-            <label class="mt-5 flex items-start gap-3 rounded-xl border border-white/[.07] bg-white/[.025] p-4"><input name="create_status_link" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-white/20 bg-white/5 text-plasma-500"><span><span class="block text-sm font-normal text-slate-200">Create customer status link</span><span class="mt-1 block text-xs text-slate-500">Generate a revocable, scoped link after provisioning. It will not expose resource-limit controls.</span></span></label>
-          </section>
+          </fieldset>
+          <div id="manual-addresses" class="mt-4 hidden">
+            <label for="create-addresses" class="label">Public addresses</label>
+            <select id="create-addresses" name="ip_addresses" class="field min-h-28" multiple aria-describedby="address-help"></select>
+            <p id="address-help" class="builder-hint">The first selected address becomes primary. Gateways follow the assigned pools.</p>
+          </div>
+          <div class="builder-fields">
+            <label><span class="label">Bridge</span><input id="create-bridge" name="bridge" class="field" placeholder="Node default" maxlength="15" list="create-bridges" pattern="[A-Za-z0-9._\-]{1,15}"><datalist id="create-bridges"></datalist></label>
+            <label><span class="label">MAC address</span><input name="mac_address" class="field font-mono" maxlength="17" pattern="(?:[a-fA-F0-9]{2}:){5}[a-fA-F0-9]{2}" placeholder="Generate automatically"></label>
+            <label><span class="label">DNS mode</span><select id="create-dns-mode" name="dns_mode" class="field"><option value="inherit">Inherit node defaults</option><option value="custom">Custom resolvers</option></select></label>
+            <label id="custom-dns" class="hidden"><span class="label">DNS servers</span><input id="create-dns" name="dns_servers" class="field font-mono" placeholder="1.1.1.1, 2606:4700:4700::1111"></label>
+          </div>
+          <h3 class="builder-title">Bandwidth &amp; traffic</h3>
+          <div class="builder-fields">
+            <label><span class="label">Port speed (Mbit/s)</span><input name="port_limit_mbps" type="number" class="field" min="1" placeholder="Node default"></label>
+            <label><span class="label">Traffic allowance (GiB)</span><input name="traffic_quota_gb" type="number" class="field" min="0" step="any" placeholder="Node default" aria-describedby="quota-help"><span id="quota-help" class="builder-hint">Leave blank to use the node default. Enter 0 for unlimited traffic if node policy allows it.</span></label>
+          </div>
+          <div id="create-interfaces" class="mt-4"></div>
+        </section>
 
-          <section data-create-step="6" class="hidden" aria-labelledby="review-title">
-            <h2 id="review-title" class="text-lg font-normal text-white">Review</h2><p class="mt-1 text-sm text-slate-400">Confirm the guest definition before provisioning starts.</p>
-            <dl id="create-review" class="mt-6 grid gap-3 sm:grid-cols-2"></dl>
-            <div id="create-validation-summary" class="mt-5 hidden rounded-xl border border-rose-400/20 bg-rose-400/10 p-4 text-sm text-rose-200" role="alert"></div>
-            <label class="mt-5 flex items-start gap-3 rounded-xl border border-orbit-400/20 bg-orbit-400/[.07] p-4"><input name="start_after_create" type="checkbox" class="mt-0.5 h-4 w-4 rounded border-white/20 bg-white/5 text-plasma-500" checked><span><span class="block text-sm font-normal text-slate-200">Create and start</span><span class="mt-1 block text-xs text-slate-500">Provisioning runs as a tracked operation. You can safely leave this page.</span></span></label>
-          </section>
+        <section data-create-step="5" id="create-setup" class="hidden" aria-labelledby="access-title">
+          <h2 id="access-title" tabindex="-1">Guest setup</h2>
+          <div id="create-manual-access-notice" class="hidden builder-notice"></div>
+          <div id="create-automated-access">
+            <div class="builder-fields">
+              <label><span class="label">Administrator user</span><input id="create-user" name="username" class="field" value="root" maxlength="64" pattern="[A-Za-z0-9._][A-Za-z0-9._\-]{0,63}" autocomplete="off" required></label>
+              <div>
+                <label for="create-password" class="label">Initial password</label>
+                <div class="flex gap-2">
+                  <input id="create-password" name="password" type="password" class="field min-w-0" minlength="12" autocomplete="new-password" required>
+                  <button type="button" class="btn-secondary" data-generate-password="create-password">Generate</button>
+                  <button type="button" class="btn-secondary" data-toggle-input="create-password" aria-label="Show password" aria-pressed="false">Show</button>
+                </div>
+                <small class="builder-hint">Use at least 12 characters. Generate also copies to the clipboard.</small>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2 mt-4">
+              <label for="create-ssh-keys" class="label">SSH public keys</label>
+              <button type="button" class="btn-secondary mb-2" data-generate-ssh>Generate SSH key pair</button>
+            </div>
+            <textarea id="create-ssh-keys" name="ssh_keys" class="field resize-y font-mono text-xs" rows="3" placeholder="One public key per line" spellcheck="false"></textarea>
+            <label class="builder-check mt-3"><input id="create-guest-tools" name="install_guest_tools" type="checkbox"><span>Install Vexa Guest Tools<small id="create-guest-tools-status"></small></span></label>
+          </div>
+          <label class="builder-check mt-3"><input name="create_status_link" type="checkbox"><span>Create a customer status link<small>Show a revocable read-only link once after creation.</small></span></label>
+          <div id="create-provisioning" class="mt-4"></div>
+          <div data-market-create class="mt-4"></div>
+        </section>
 
-          <section id="create-progress" class="hidden" aria-labelledby="progress-title"><div class="mx-auto max-w-lg py-12 text-center"><span class="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-orbit-400/15 to-nebula-500/20 text-orbit-300"><svg viewBox="0 0 24 24" class="h-8 w-8 animate-spin fill-none stroke-current" stroke-width="1.5"><circle cx="12" cy="12" r="8" class="opacity-25"/><path d="M20 12a8 8 0 0 0-8-8"/></svg></span><h2 id="progress-title" class="mt-5 text-2xl font-extralight text-white">Provisioning virtual machine</h2><p id="create-progress-message" class="mt-2 text-sm text-slate-400">Submitting the guest definition…</p><div class="metric-track mx-auto mt-6 max-w-sm"><div id="create-progress-bar" class="metric-fill w-[8%]"></div></div><p id="create-operation-id" class="mt-3 font-mono text-xs text-slate-600"></p><div id="create-status-link-result" class="mt-6 hidden rounded-xl border border-emerald-300/20 bg-emerald-300/[.06] p-4 text-left"><p class="text-xs font-normal uppercase tracking-wider text-emerald-200">Customer status link · shown once</p><code id="create-status-link" class="mt-3 block break-all font-mono text-xs text-emerald-100"></code><div class="mt-4 flex flex-wrap gap-2"><button type="button" class="btn-secondary" data-copy-created-status-link>Copy link</button><a id="create-open-vm" class="btn-primary" href="/vms">Open virtual machine</a></div></div></div></section>
-        </div>
+        <section data-create-step="6" class="hidden" aria-labelledby="review-title">
+          <h2 id="review-title" tabindex="-1">Review configuration</h2>
+          <p class="builder-hint">Review the final settings before creating the domain. Credentials and script contents are omitted.</p>
+          <dl id="create-review"></dl>
+          <div id="create-validation-summary" class="hidden builder-notice" role="alert" tabindex="-1"></div>
+        </section>
+
+        <section id="create-progress" class="hidden" aria-labelledby="progress-title">
+          <h2 id="progress-title" tabindex="-1">Provisioning virtual machine</h2>
+          <p id="create-progress-message" class="mt-3 text-sm" role="status">Submitting the guest definition…</p>
+          <div class="metric-track mt-4"><div id="create-progress-bar" class="metric-fill w-0"></div></div>
+          <p id="create-operation-id" class="mt-2 font-mono text-xs"></p>
+          <div id="create-status-link-result" class="hidden builder-notice">
+            <p>Customer link · shown once</p>
+            <code id="create-status-link" class="mt-3 block break-all font-mono text-xs"></code>
+            <div class="mt-4 flex flex-wrap gap-2"><button type="button" class="btn-secondary" data-copy-created-status-link>Copy link</button><a id="create-open-vm" class="btn-primary" href="/vms">Open virtual machine</a></div>
+          </div>
+        </section>
       </div>
-
-      <footer id="create-footer" class="flex items-center justify-between gap-3 border-t border-white/[.07] bg-slate-950/80 px-5 py-4 sm:px-7"><button type="button" id="create-back" class="btn-secondary invisible">Back</button><div class="flex items-center gap-3"><span id="create-inline-error" class="hidden text-sm text-rose-300" role="alert"></span><button type="button" id="create-next" class="btn-primary">Continue</button><button type="submit" id="create-submit" class="btn-primary hidden">Create virtual machine</button></div></footer>
-    </form>
-  </dialog>
+      <aside class="builder-aside" aria-label="Host configuration">
+        <div id="create-capacity" aria-live="polite">Loading node capacity…</div>
+        <div id="create-capabilities" class="mt-5"></div>
+      </aside>
+    </div>
+    <footer id="create-footer">
+      <p id="create-inline-error" class="hidden" role="alert" tabindex="-1"></p>
+      <div class="flex justify-between gap-3">
+        <button type="button" id="create-back" class="btn-secondary invisible">Back</button>
+        <button type="button" id="create-next" class="btn-primary">Continue</button>
+        <button type="submit" id="create-submit" class="btn-primary hidden" disabled>Create virtual machine</button>
+      </div>
+    </footer>
+  </form>
 </section>
 {% endblock content %}

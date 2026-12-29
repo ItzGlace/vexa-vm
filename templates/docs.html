@@ -2,32 +2,148 @@
 {% block title %}API documentation{% endblock title %}
 {% block page_id %}docs{% endblock page_id %}
 {% block breadcrumb %}API documentation{% endblock breadcrumb %}
+{% block head %}
+<style>
+  .docs-head, .docs-sample > div { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.65rem; }
+  .docs-head { margin-bottom:1rem; }
+  .docs-head h1 { display:flex; align-items:center; gap:.65rem; }
+  .docs-head .badge { color:var(--accent); background:var(--accent-soft); }
+  .docs-layout { display:grid; grid-template-columns:13.25rem minmax(0,1fr); gap:1rem; align-items:start; scroll-margin-top:4.5rem; }
+  .docs-tools, .docs-tools nav { display:grid; gap:.5rem; min-width:0; }
+  .docs-tools { position:sticky; top:4.5rem; grid-template-columns:minmax(0,1fr); }
+  .docs-tools nav { gap:.125rem; padding:.4rem; max-height:calc(100dvh - 10rem); overflow:auto; }
+  .docs-tools a { display:block; padding:.4rem .55rem; border-radius:4px; color:var(--muted); }
+  .docs-tools a:hover, .docs-tools a[aria-current] { color:var(--accent); background:var(--accent-soft); }
+  .docs-tools a[aria-current] { font-weight:600; }
+  .docs-tools a[hidden], #docs-jump { display:none; }
+  .docs-tools label, .docs-tools output { color:var(--muted); font-size:.75rem; font-weight:500; }
+  .docs-tools output:empty { display:none; }
+  #docs-content { min-width:0; overflow-wrap:anywhere; color:var(--text); }
+  #docs-content section { scroll-margin-top:4.75rem; padding:1.125rem; margin:0 0 .85rem; }
+  #docs-content p { margin-top:.45rem; max-width:86ch; line-height:1.65; color:var(--muted); }
+  #docs-content a { color:var(--accent); text-decoration:underline; text-underline-offset:2px; }
+  #docs-content code { font-size:.765625rem; color:var(--text); }
+  #docs-content details { margin-top:.75rem; }
+  #docs-content summary { font-weight:600; cursor:pointer; color:var(--accent); }
+  .docs-sample { margin-top:.85rem; overflow:hidden; border:1px solid var(--line); border-radius:6px; background:var(--subtle); }
+  .docs-sample > div { padding:.4rem .8rem; border-bottom:1px solid var(--line); font-size:.75rem; color:var(--muted); }
+  .docs-sample pre { overflow-x:auto; padding:.8rem; line-height:1.65; }
+  .docs-sample button { color:var(--accent); padding:.25rem; font-weight:600; }
+  .docs-list { margin-top:.85rem; }
+  .docs-list > div { display:grid; grid-template-columns:minmax(16rem,44%) minmax(0,1fr); gap:.2rem 1rem; border-top:1px solid var(--line); padding:.6rem 0; }
+  .docs-list > div:last-child { padding-bottom:0; }
+  .docs-list > div[hidden] { display:none; }
+  .docs-list dt { display:flex; align-items:baseline; gap:.5rem; font-weight:500; }
+  .docs-list dd { color:var(--muted); }
+  .docs-list span { font:600 .6875rem/1.7 ui-monospace,monospace; flex:0 0 3.3rem; text-align:center; border-radius:4px; color:var(--accent); background:var(--accent-soft); }
+  .docs-list .read { color:var(--success); background:var(--subtle); }
+  .docs-list .remove { color:var(--danger); background:var(--subtle); }
+  .docs-table { width:100%; text-align:left; margin-top:.8rem; }
+  .docs-table th, .docs-table td { padding:.5rem .625rem; border-bottom:1px solid var(--line); vertical-align:top; }
+  .docs-table th { text-align:left; background:var(--subtle); font-weight:600; }
+  .docs-table td { color:var(--muted); }
+  .docs-table td:first-child { width:23%; font-weight:500; color:var(--text); }
+  @media (max-width:1120px) {
+    .docs-list > div { grid-template-columns:minmax(0, 1fr); }
+    .docs-list dd { padding-left:3.8rem; }
+  }
+  @media (max-width:920px) {
+    .docs-layout { grid-template-columns:minmax(0,1fr); gap:.6rem; scroll-margin-top:3.5rem; }
+    .docs-tools { top:3.5rem; padding:.5rem 0; background:var(--page); z-index:5; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+    .docs-tools label { display:none; }
+    .docs-tools nav { grid-column:1 / -1; max-height:9rem; }
+    .docs-tools[data-interactive] nav { display:none; }
+    .docs-tools[data-interactive] #docs-jump { display:block; }
+    .docs-tools output { grid-column:1 / -1; }
+    #docs-content section { scroll-margin-top:9rem; padding:.9rem; }
+    .docs-sample pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+    .docs-table td:first-child { width:28%; }
+  }
+</style>
+{% endblock head %}
 {% block content %}
-<section aria-labelledby="page-title">
-  <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><p class="text-xs font-normal uppercase tracking-[.22em] text-plasma-300">Developer platform</p><h1 id="page-title" class="mt-2 text-3xl font-hairline text-white sm:text-4xl">API documentation</h1><p class="mt-2 max-w-2xl text-sm leading-6 text-slate-400">Automate virtual machines, dual-stack networking, images and customer access with the versioned Vexa VM API.</p></div><a href="/api/openapi.json" class="btn-secondary" download>Download OpenAPI JSON</a></div>
-
-  <div class="mt-7 grid gap-7 lg:grid-cols-[15rem_minmax(0,1fr)]">
-    <aside class="h-fit lg:sticky lg:top-24"><label for="docs-search" class="sr-only">Search documentation</label><input id="docs-search" type="search" class="field" placeholder="Search documentation…"><nav class="panel mt-3 max-h-[calc(100vh-11rem)] overflow-y-auto p-2 text-sm" aria-label="Documentation sections"><a href="#quick-start" class="block rounded-lg px-3 py-2 text-slate-300 hover:bg-white/5">Quick start</a><a href="#authentication" class="block rounded-lg px-3 py-2 text-slate-400 hover:bg-white/5 hover:text-white">Authentication</a><a href="#conventions" class="block rounded-lg px-3 py-2 text-slate-400 hover:bg-white/5 hover:text-white">Conventions</a><a href="#virtual-machines" class="block rounded-lg px-3 py-2 text-slate-400 hover:bg-white/5 hover:text-white">Virtual machines</a><a href="#power-actions" class="block rounded-lg px-3 py-2 text-slate-400 hover:bg-white/5 hover:text-white">Power actions</a><a href="#guest-tools" class="block rounded-lg px-3 py-2 text-slate-400 hover:bg-white/5 hover:text-white">Guest Tools</a><a href="#networks" class="block rounded-lg px-3 py-2 text-slate-400 hover:bg-white/5 hover:text-white">Networks &amp; IPs</a><a href="#network-security" class="block rounded-lg px-3 py-2 text-slate-400 hover:bg-white/5 hover:text-white">Network security</a><a href="#images" class="block rounded-lg px-3 py-2 text-slate-400 hover:bg-white/5 hover:text-white">Images</a><a href="#updates" class="block rounded-lg px-3 py-2 text-slate-400 hover:bg-white/5 hover:text-white">Signed updates</a><a href="#customer-access" class="block rounded-lg px-3 py-2 text-slate-400 hover:bg-white/5 hover:text-white">Customer access</a><a href="#operations" class="block rounded-lg px-3 py-2 text-slate-400 hover:bg-white/5 hover:text-white">Operations &amp; logs</a><a href="#errors" class="block rounded-lg px-3 py-2 text-slate-400 hover:bg-white/5 hover:text-white">Errors</a></nav></aside>
-
-    <article id="docs-content" class="min-w-0 space-y-7">
-      <section id="quick-start" class="panel scroll-mt-24 p-5 sm:p-7" data-doc-section><div class="flex flex-wrap items-center justify-between gap-3"><div><p class="text-[10px] uppercase tracking-[.2em] text-orbit-300">Introduction</p><h2 class="mt-1 text-2xl font-extralight text-white">Quick start</h2></div><span class="badge border-orbit-300/20 text-orbit-300">API v1</span></div><p class="mt-4 text-sm leading-7 text-slate-400">Create a scoped key in <a href="/settings#api" class="font-normal text-orbit-300">Settings → API keys</a>. Send it as a Bearer token over HTTPS. The examples use a placeholder key; the panel never inserts a real credential into this page.</p><div class="mt-5 overflow-hidden rounded-xl border border-white/[.08] bg-[#05051a]"><div class="flex items-center justify-between border-b border-white/[.07] px-4 py-2"><span class="text-xs text-slate-500">Request</span><button type="button" class="text-xs font-normal text-orbit-300" data-copy-code>Copy</button></div><pre class="overflow-x-auto p-4 text-sm leading-6 text-slate-300"><code>curl --request GET \
+<section class="text-sm" aria-labelledby="page-title">
+  <header class="docs-head">
+    <h1 id="page-title">API documentation <span class="badge">v1</span></h1>
+    <a href="/api/openapi.json" class="btn-secondary" download>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+      Download OpenAPI JSON
+    </a>
+  </header>
+  <div class="docs-layout">
+    <aside class="docs-tools">
+      <label for="docs-search">Search documentation</label>
+      <input id="docs-search" type="search" class="field" aria-label="Search documentation" placeholder="Find a route…" aria-controls="docs-content" autocomplete="off">
+      <select id="docs-jump" class="field" aria-label="Jump to a section"></select>
+      <output id="docs-results" for="docs-search" aria-live="polite"></output>
+      <nav class="panel" aria-label="Documentation sections">
+        <a href="#quick-start">Quick start</a>
+        <a href="#authentication">Authentication</a>
+        <a href="#conventions">Conventions</a>
+        <a href="#virtual-machines">Virtual machines</a>
+        <a href="#power-actions">Power actions</a>
+        <a href="#guest-tools">Guest Tools &amp; recovery</a>
+        <a href="#provisioning">Provisioning &amp; apps</a>
+        <a href="#backups">Snapshots &amp; backups</a>
+        <a href="#networks">Networks &amp; IPs</a>
+        <a href="#network-security">Network security</a>
+        <a href="#images">Images &amp; media</a>
+        <a href="#updates">Signed updates</a>
+        <a href="#customer-access">Customer access</a>
+        <a href="#operations">Operations &amp; logs</a>
+        <a href="#errors">Errors &amp; rate limits</a>
+      </nav>
+    </aside>
+    <article id="docs-content">
+      <section id="quick-start" class="panel" data-doc-section tabindex="-1">
+        <h2>Quick start</h2>
+        <p>Create a key with <code>host:read</code> in <a href="/settings#api">Settings → API keys</a>. Load the key into <code>VEXA_API_KEY</code> from a secret manager. Replace the example domain with your node’s HTTPS address.</p>
+        <div class="docs-sample">
+          <div><span>Read host inventory · Shell</span><button type="button" data-copy-code>Copy</button></div>
+          <pre tabindex="0"><code>curl --fail-with-body --silent --show-error \
   --url https://your-node.example/api/v1/host \
-  --header 'Authorization: Bearer &lt;your-api-key&gt;' \
-  --header 'Accept: application/json'</code></pre></div></section>
+  --header "Authorization: Bearer $VEXA_API_KEY" \
+  --header 'Accept: application/json'</code></pre>
+        </div>
+        <p>A successful response includes the <code>host</code> object with CPU, memory, network and storage data. For a local MCP client, use the <a href="/settings#mcp">MCP setup guide</a>.</p>
+      </section>
+      <section id="authentication" class="panel" data-doc-section tabindex="-1">
+        <h2>Authentication</h2>
+        <table class="docs-table">
+          <thead><tr><th scope="col">Client</th><th scope="col">Credentials</th></tr></thead>
+          <tbody>
+            <tr><td>Automation</td><td>Send <code>Authorization: Bearer &lt;key&gt;</code> over HTTPS. Limit scopes, source IPs and lifetime. Each API key is shown once.</td></tr>
+            <tr><td>Admin panel</td><td>The browser sends the HttpOnly <code>vexa_session</code> cookie. Include <code>vexa_csrf</code> in the <code>X-CSRF-Token</code> header for changes.</td></tr>
+            <tr><td>Customer</td><td>A one-time link creates a cookie for a single VM. Send the status CSRF token for writes under <code>/api/public</code>.</td></tr>
+          </tbody>
+        </table>
+        <p>Use <code>GET /auth/me</code> to inspect the current permissions. Grant specific scopes such as <code>vms:read</code>, <code>network:read</code> and <code>jobs:read</code>. The legacy <code>vms:write</code> scope grants broad VM access. Recovery and console support each require separate scopes.</p>
+      </section>
+      <section id="conventions" class="panel" data-doc-section tabindex="-1">
+        <h2>Conventions</h2>
+        <p>Prefix administrator routes with <code>/api/v1</code>. Replace path parameters such as <code>{id}</code> with URL-encoded values. Send <code>application/json</code> for request bodies and <code>multipart/form-data</code> for uploads.</p>
+        <p>For creation and reinstall, provide a unique <code>Idempotency-Key</code> of 8–128 printable ASCII characters without spaces, double quotes or backslashes. Reuse it only to retry the same request. Record the <code>X-Request-ID</code> response header for troubleshooting.</p>
+        <p>Collection responses include an <code>items</code> array. Check the OpenAPI download for request fields, filters and response schemas.</p>
+      </section>
 
-      <section id="authentication" class="panel scroll-mt-24 p-5 sm:p-7" data-doc-section><h2 class="text-2xl font-extralight text-white">Authentication</h2><p class="mt-3 text-sm leading-7 text-slate-400">Panel pages use an opaque server-side session cookie and CSRF protection. Automation uses API keys; public VM pages exchange a one-time URL token for a short-lived, scoped cookie. These credential types are not interchangeable.</p><div class="mt-5 overflow-x-auto"><table class="data-table"><thead><tr><th>Credential</th><th>Use</th><th>Transport</th></tr></thead><tbody><tr><td>API key</td><td>Server-to-server automation</td><td><code class="font-mono text-orbit-300">Authorization: Bearer …</code></td></tr><tr><td>Admin session</td><td>Web panel</td><td>Secure HttpOnly cookie + CSRF</td></tr><tr><td>Status/VNC token</td><td>One VM, limited actions</td><td>One-time path token → 10 minute cookie</td></tr></tbody></table></div><h3 class="mt-6 text-base font-normal text-white">Scopes</h3><div class="mt-3 flex flex-wrap gap-2"><code class="badge border-white/10 text-slate-300">vms:read</code><code class="badge border-white/10 text-slate-300">vms:write</code><code class="badge border-white/10 text-slate-300">network:read</code><code class="badge border-white/10 text-slate-300">network:write</code><code class="badge border-white/10 text-slate-300">isos:read</code><code class="badge border-white/10 text-slate-300">isos:write</code><code class="badge border-white/10 text-slate-300">audit:read</code><code class="badge border-white/10 text-slate-300">updates:read</code><code class="badge border-white/10 text-slate-300">updates:write</code></div></section>
-
-      <section id="conventions" class="panel scroll-mt-24 p-5 sm:p-7" data-doc-section><h2 class="text-2xl font-extralight text-white">Conventions</h2><div class="mt-5 grid gap-4 md:grid-cols-2"><div class="rounded-xl border border-white/[.07] bg-white/[.02] p-4"><h3 class="text-sm font-normal text-white">Base URL &amp; versioning</h3><p class="mt-2 break-all font-mono text-xs text-orbit-300">https://your-node.example/api/v1</p><p class="mt-2 text-xs leading-5 text-slate-500">Breaking changes use a new path version.</p></div><div class="rounded-xl border border-white/[.07] bg-white/[.02] p-4"><h3 class="text-sm font-normal text-white">Content type</h3><p class="mt-2 font-mono text-xs text-orbit-300">application/json</p><p class="mt-2 text-xs leading-5 text-slate-500">Uploads use multipart/form-data.</p></div><div class="rounded-xl border border-white/[.07] bg-white/[.02] p-4"><h3 class="text-sm font-normal text-white">Idempotency</h3><p class="mt-2 font-mono text-xs text-orbit-300">Idempotency-Key: &lt;opaque value&gt;</p><p class="mt-2 text-xs leading-5 text-slate-500">Recommended for create, reinstall and other retryable jobs so a replay returns the original operation.</p></div><div class="rounded-xl border border-white/[.07] bg-white/[.02] p-4"><h3 class="text-sm font-normal text-white">Request tracing</h3><p class="mt-2 font-mono text-xs text-orbit-300">X-Request-ID</p><p class="mt-2 text-xs leading-5 text-slate-500">Returned on every response and error.</p></div></div><h3 class="mt-6 text-base font-normal text-white">Collection envelopes</h3><p class="mt-2 text-xs leading-5 text-slate-500">Collection endpoints return an <code>items</code> array. Supported endpoint-specific filters are listed in the full reference.</p><pre class="mt-3 overflow-x-auto rounded-xl border border-white/[.07] bg-[#05051a] p-4 text-sm text-slate-300"><code>{
-  "items": [ ... ]
-}</code></pre></section>
-
-      <section id="virtual-machines" class="panel scroll-mt-24 p-5 sm:p-7" data-doc-section><h2 class="text-2xl font-extralight text-white">Virtual machines</h2><p class="mt-3 text-sm leading-7 text-slate-400">VM creates and destructive changes return an operation. Poll the operation URL instead of repeating the request.</p><div class="mt-5 space-y-3" data-endpoint-list>
-        <div class="rounded-xl border border-white/[.07] p-4"><div class="flex flex-wrap items-center gap-3"><span class="badge border-emerald-300/20 text-emerald-200">GET</span><code class="font-mono text-sm text-slate-200">/vms</code></div><p class="mt-2 text-sm text-slate-500">List every managed VM with networking and the latest stored metrics.</p></div>
-        <div class="rounded-xl border border-white/[.07] p-4"><div class="flex flex-wrap items-center gap-3"><span class="badge border-orbit-300/20 text-orbit-300">POST</span><code class="font-mono text-sm text-slate-200">/vms</code></div><p class="mt-2 text-sm text-slate-500">Create and optionally start a VM. The omitted guest administrator defaults to <code>Administrator</code> for Windows images and <code>root</code> otherwise. Requires <code>vms:write</code>.</p></div>
-        <div class="rounded-xl border border-white/[.07] p-4"><div class="flex flex-wrap items-center gap-3"><span class="badge border-emerald-300/20 text-emerald-200">GET</span><code class="font-mono text-sm text-slate-200">/vms/{id}</code></div><p class="mt-2 text-sm text-slate-500">Read configuration, networking and latest metrics.</p></div>
-        <div class="rounded-xl border border-white/[.07] p-4"><div class="flex flex-wrap items-center gap-3"><span class="badge border-amber-300/20 text-amber-200">PATCH</span><code class="font-mono text-sm text-slate-200">/vms/{id}</code></div><p class="mt-2 text-sm text-slate-500">Grow compute/storage or update metadata and limits.</p></div>
-        <div class="rounded-xl border border-white/[.07] p-4"><div class="flex flex-wrap items-center gap-3"><span class="badge border-rose-300/20 text-rose-200">DELETE</span><code class="font-mono text-sm text-slate-200">/vms/{id}</code></div><p class="mt-2 text-sm text-slate-500">Delete the domain and its managed disks. Irreversible.</p></div>
-      </div><details class="mt-5 rounded-xl border border-white/[.07] bg-white/[.02] p-4"><summary class="cursor-pointer text-sm font-normal text-slate-200">Example create payload</summary><div class="mt-4 overflow-hidden rounded-xl bg-[#05051a]"><button type="button" class="float-right m-2 text-xs text-orbit-300" data-copy-code>Copy</button><pre class="overflow-x-auto p-4 text-sm leading-6 text-slate-300"><code>{
+      <section id="virtual-machines" class="panel" data-doc-section tabindex="-1">
+        <h2>Virtual machines</h2>
+        <p>Read the node capabilities before choosing a CPU model, topology or queue count. Advanced hardware requires <code>vms:resources:write</code> and custom network interfaces require <code>vms:network:write</code>.</p>
+        <dl class="docs-list" data-endpoint-list>
+          <div><dt><span class="read">GET</span> <code>/hardware/capabilities</code></dt><dd>Inspect the host’s hardware options.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/vms</code></dt><dd>List managed VMs with network allocations and stored metrics.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/vms/{id}</code></dt><dd>Read the current VM configuration.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/vms/{id}/metrics</code></dt><dd>Read guest resource history.</dd></div>
+          <div><dt><span>POST</span> <code>/vms</code></dt><dd>Queue creation with <code>vms:create</code>. The default account is Administrator for Windows images and root otherwise.</dd></div>
+          <div><dt><span>PATCH</span> <code>/vms/{id}</code></dt><dd>Change metadata, grow resources or update limits. Omit <code>traffic_limit_bytes</code> to preserve the quota.</dd></div>
+          <div><dt><span class="remove">DELETE</span> <code>/vms/{id}</code></dt><dd>Delete the domain and managed disks. This is irreversible.</dd></div>
+        </dl>
+        <details>
+          <summary>Example create payload</summary>
+          <p>Replace the image ID and addresses with an available cloud image and free IPs on your node. The example sets a 200 GiB allowance. Omit the quota to inherit the node default for a new VM.</p>
+          <div class="docs-sample">
+            <div><span>POST /api/v1/vms · JSON</span><button type="button" data-copy-code>Copy</button></div>
+            <pre tabindex="0"><code>{
   "name": "web-01",
   "hostname": "web-01.example.net",
   "iso_id": "ubuntu-24-04",
@@ -36,45 +152,186 @@
   "disk_gib": 25,
   "ip_addresses": ["203.0.113.10", "2001:db8::10"],
   "network_limit_mbps": 10000,
-  "traffic_limit_bytes": null,
+  "traffic_limit_bytes": 214748364800,
   "root_username": "root",
-  "password": "use-a-secret-manager",
   "start": true
-}</code></pre></div></details></section>
-
-      <section id="power-actions" class="panel scroll-mt-24 p-5 sm:p-7" data-doc-section><h2 class="text-2xl font-extralight text-white">Power &amp; guest actions</h2><div class="mt-5 overflow-x-auto"><table class="data-table"><thead><tr><th>Method</th><th>Endpoint</th><th>Behavior</th></tr></thead><tbody><tr><td><span class="badge border-orbit-300/20 text-orbit-300">POST</span></td><td><code>/vms/{id}/actions/start</code></td><td>Start or resume</td></tr><tr><td><span class="badge border-orbit-300/20 text-orbit-300">POST</span></td><td><code>/vms/{id}/actions/shutdown</code></td><td>Graceful ACPI shutdown</td></tr><tr><td><span class="badge border-orbit-300/20 text-orbit-300">POST</span></td><td><code>/vms/{id}/actions/force-off</code></td><td>Immediate power off</td></tr><tr><td><span class="badge border-orbit-300/20 text-orbit-300">POST</span></td><td><code>/vms/{id}/actions/reboot</code></td><td>Graceful reboot</td></tr><tr><td><span class="badge border-orbit-300/20 text-orbit-300">POST</span></td><td><code>/vms/{id}/actions/reset</code></td><td>Hard reset</td></tr><tr><td><span class="badge border-orbit-300/20 text-orbit-300">POST</span></td><td><code>/vms/{id}/reinstall</code></td><td>Recreate root disk; optional <code>install_guest_tools</code> and destructive replacement <code>disk_gib</code></td></tr><tr><td><span class="badge border-amber-300/20 text-amber-200">PUT</span></td><td><code>/vms/{id}/password</code>, <code>/dns</code>, <code>/ssh-keys</code></td><td>Save desired state and apply live through authenticated Vexa Guest Tools when connected</td></tr><tr><td><span class="badge border-orbit-300/20 text-orbit-300">POST</span></td><td><code>/vms/{id}/guest-tools/probe</code></td><td>Refresh authenticated connection and version status</td></tr></tbody></table></div></section>
-
-      <section id="guest-tools" class="panel scroll-mt-24 p-5 sm:p-7" data-doc-section><h2 class="text-2xl font-extralight text-white">Vexa Guest Tools</h2><p class="mt-3 text-sm leading-7 text-slate-400">The create and reinstall forms expose one opt-in checkbox for compatible automated images. Linux is injected through cloud-init; Windows images must declare the Cloudbase-Init NoCloud provisioner. Each VM receives a unique AES-encrypted channel secret, and every virtio-serial request is HMAC authenticated, timestamped and replay checked.</p><div class="mt-5 grid gap-3 sm:grid-cols-2"><div class="rounded-xl border border-white/[.07] p-4"><h3 class="text-sm font-normal text-white">Live operations</h3><p class="mt-2 text-xs leading-5 text-slate-500">Password, hostname, DNS, SSH keys, shutdown, reboot and authenticated health/version probes.</p></div><div class="rounded-xl border border-white/[.07] p-4"><h3 class="text-sm font-normal text-white">Honest fallback</h3><p class="mt-2 text-xs leading-5 text-slate-500">If tools are not installed or connected, supported desired values are saved as pending for the next compatible reinstall; the API never reports a live change that did not happen.</p></div></div></section>
-
-      <section id="networks" class="panel scroll-mt-24 p-5 sm:p-7" data-doc-section><h2 class="text-2xl font-extralight text-white">Networks &amp; IP addresses</h2><div class="mt-5 grid gap-3"><div class="rounded-xl border border-white/[.07] p-4"><span class="badge border-emerald-300/20 text-emerald-200">GET</span> <code class="ml-2">/network/pools</code><p class="mt-2 text-sm text-slate-500">List public/private ranges and default bridges.</p></div><div class="rounded-xl border border-white/[.07] p-4"><span class="badge border-orbit-300/20 text-orbit-300">POST</span> <code class="ml-2">/network/pools</code><p class="mt-2 text-sm text-slate-500">Add a validated IPv4 or IPv6 CIDR.</p></div><div class="rounded-xl border border-white/[.07] p-4"><span class="badge border-emerald-300/20 text-emerald-200">GET</span> <code class="ml-2">/network/addresses</code><p class="mt-2 text-sm text-slate-500">List free, used, reserved and main-node addresses.</p></div><div class="rounded-xl border border-white/[.07] p-4"><span class="badge border-amber-300/20 text-amber-200">PATCH</span> <code class="ml-2">/network/addresses/{address}</code><p class="mt-2 text-sm text-slate-500">Reserve, release or associate a validated address.</p></div><div class="rounded-xl border border-white/[.07] p-4"><span class="badge border-amber-300/20 text-amber-200">PUT</span> <code class="ml-2">/vms/{id}/dns</code><p class="mt-2 text-sm text-slate-500">Set dual-stack DNS resolvers.</p></div></div></section>
-
-      <section id="network-security" class="panel scroll-mt-24 p-5 sm:p-7" data-doc-section><h2 class="text-2xl font-extralight text-white">Firewall, DDoS and abuse controls</h2><p class="mt-3 text-sm leading-7 text-slate-400">All VM firewall, flood-protection and host BCP38 enforcement switches are off by default. An administrator must enable them explicitly. Enabled policy is bound to the host-owned TAP interface and applied atomically with nftables; host BCP38 also pins the configured Ethernet source MAC, and a protected VM fails closed if its policy cannot be installed.</p><ul class="mt-4 space-y-3 text-sm leading-6 text-slate-400"><li>• VM rules and flood thresholds: <code>/vms/{id}/network-security</code> and <code>/vms/{id}/firewall/rules</code>.</li><li>• Host-only, optional BCP38 source filtering: <code>/network/security</code>. Customer tokens cannot access it.</li><li>• Provider IP holds and evidence: <code>/network/blacklist</code> and <code>/network/abuse-records</code>.</li><li>• A status link receives firewall access only when the admin grants it, and may then create only customer-owned inbound TCP/UDP port-drop rules.</li></ul></section>
-
-      <section id="images" class="panel scroll-mt-24 p-5 sm:p-7" data-doc-section><h2 class="text-2xl font-extralight text-white">ISO images</h2><div class="mt-5 overflow-x-auto"><table class="data-table"><thead><tr><th>Method</th><th>Endpoint</th><th>Purpose</th></tr></thead><tbody><tr><td>GET</td><td><code>/isos</code></td><td>List enabled and disabled catalog entries</td></tr><tr><td>POST</td><td><code>/isos</code></td><td>Register an HTTPS source or managed local path</td></tr><tr><td>DELETE</td><td><code>/isos/{id}</code></td><td>Remove the catalog record; a local image file is retained</td></tr></tbody></table></div></section>
-
-      <section id="updates" class="panel scroll-mt-24 p-5 sm:p-7" data-doc-section><h2 class="text-2xl font-extralight text-white">Signed updates</h2><p class="mt-3 text-sm leading-7 text-slate-400">The updater is pinned to <code>ItzGlace/vexa-vm</code>. It accepts only a published manifest whose exact bytes verify against a root-owned Ed25519 trust store. Components start unselected; approval is bound to the release, manifest digest, component set, super-admin session and a 15-minute window.</p><div class="mt-5 overflow-x-auto"><table class="data-table"><thead><tr><th>Method</th><th>Endpoint</th><th>Purpose</th></tr></thead><tbody><tr><td>GET</td><td><code>/updates</code></td><td>Read trust/executor and staged state</td></tr><tr><td>POST</td><td><code>/updates/check</code></td><td>Fetch and verify signed release metadata</td></tr><tr><td>POST</td><td><code>/updates/stage</code></td><td>Download and rehash the bounded Vexa archive</td></tr><tr><td>POST</td><td><code>/updates/approve</code></td><td>Super-admin-only activation approval</td></tr></tbody></table></div><p class="mt-4 text-xs leading-5 text-slate-500">QEMU/libvirt remain distribution packages and are restricted to signed-manifest package/version allowlists. The privileged executor uses a versioned application layout, SQLite backup, health checks and automatic application rollback.</p></section>
-
-      <section id="customer-access" class="panel scroll-mt-24 p-5 sm:p-7" data-doc-section><h2 class="text-2xl font-extralight text-white">Customer access</h2><p class="mt-3 text-sm leading-7 text-slate-400">Create status or VNC links through the admin API. Public calls are under <code class="text-orbit-300">/api/public</code> and are authorized only by the exchanged cookie. A response is scoped to one VM and cannot change CPU, RAM, disk, traffic allowance, port speed or IP ownership. Firewall access is omitted by default and appears only when the admin grants the dedicated scopes.</p><div class="mt-5 space-y-3"><div class="rounded-xl border border-white/[.07] p-4"><span class="badge border-orbit-300/20 text-orbit-300">POST</span> <code class="ml-2">/vms/{id}/status-tokens</code><p class="mt-2 text-sm text-slate-500">Generate a scoped, individually revocable customer link.</p></div><div class="rounded-xl border border-white/[.07] p-4"><span class="badge border-orbit-300/20 text-orbit-300">POST</span> <code class="ml-2">/vms/{id}/vnc-tokens</code><p class="mt-2 text-sm text-slate-500">Generate a one-time, 10-minute console link.</p></div><div class="rounded-xl border border-white/[.07] p-4"><span class="badge border-emerald-300/20 text-emerald-200">GET</span> <code class="ml-2">/api/public/vm</code><p class="mt-2 text-sm text-slate-500">Return the single scoped VM after token exchange.</p></div></div></section>
-
-      <section id="operations" class="panel scroll-mt-24 p-5 sm:p-7" data-doc-section><h2 class="text-2xl font-extralight text-white">Operations and audit logs</h2><p class="mt-3 text-sm leading-7 text-slate-400">Long-running mutations return <code>202 Accepted</code> with an operation. Poll until <code>status</code> is <code>succeeded</code>, <code>failed</code> or <code>cancelled</code>. Requested and completed VM actions are append-only audit records with actor IDs; API request records add the trusted source IP, user agent, request ID and outcome. Provider abuse evidence has its own IPv4/IPv6 record endpoints.</p><pre class="mt-4 overflow-x-auto rounded-xl border border-white/[.07] bg-[#05051a] p-4 text-sm text-slate-300"><code>{
+}</code></pre>
+          </div>
+        </details>
+      </section>
+      <section id="power-actions" class="panel" data-doc-section tabindex="-1">
+        <h2>Power actions</h2>
+        <p>Power actions require <code>vms:power</code>. A forced power-off or reset may lose unsaved data.</p>
+        <dl class="docs-list" data-endpoint-list>
+          <div><dt><span>POST</span> <code>/vms/{id}/actions/start</code></dt><dd>Start a stopped VM.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/actions/shutdown</code></dt><dd>Request graceful ACPI shutdown.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/actions/force-off</code></dt><dd>Cut power immediately.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/actions/reboot</code></dt><dd>Request a guest reboot.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/actions/reset</code></dt><dd>Reset the domain immediately.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/actions/suspend</code></dt><dd>Pause the guest.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/actions/resume</code></dt><dd>Resume a paused guest.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/reinstall</code></dt><dd>Replace the root disk using the selected image. Supports <code>disk_gib</code> and <code>install_guest_tools</code>.</dd></div>
+        </dl>
+      </section>
+      <section id="guest-tools" class="panel" data-doc-section tabindex="-1">
+        <h2>Guest Tools &amp; recovery</h2>
+        <p>Opt in during creation or reinstall with a compatible cloud-init or Windows Cloudbase-Init NoCloud image. Guest Tools authenticates each virtio-serial request with a VM-specific secret. Check the live result before relying on changes made while the guest was offline.</p>
+        <dl class="docs-list" data-endpoint-list>
+          <div><dt><span class="read">GET</span> <code>/vms/{id}/guest-tools</code></dt><dd>Inspect connection and version information.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/guest-tools/probe</code></dt><dd>Refresh the authenticated connection state.</dd></div>
+          <div><dt><span>PUT</span> <code>/vms/{id}/password</code></dt><dd>Update the guest password.</dd></div>
+          <div><dt><span>PUT</span> <code>/vms/{id}/dns</code></dt><dd>Replace the VM’s DNS servers.</dd></div>
+          <div><dt><span>PUT</span> <code>/vms/{id}/ssh-keys</code></dt><dd>Replace authorized SSH public keys.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/recovery</code></dt><dd>Recover an offline guest account with <code>vms:recovery</code>.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/vms/{id}/console/screenshot</code></dt><dd>Capture the display with <code>vms:console:read</code>.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/console/keys</code></dt><dd>Send a key chord with <code>vms:console:write</code> and an exact VM name confirmation.</dd></div>
+        </dl>
+      </section>
+      <section id="provisioning" class="panel" data-doc-section tabindex="-1">
+        <h2>Provisioning &amp; applications</h2>
+        <p>Review the guest OS and resource requirements before authorizing an installation. Keep credentials out of scripts and logs.</p>
+        <dl class="docs-list" data-endpoint-list>
+          <div><dt><span class="read">GET</span> <code>/provisioning/templates</code></dt><dd>List reusable provisioning templates.</dd></div>
+          <div><dt><span>POST</span> <code>/provisioning/templates</code></dt><dd>Save a provisioning template.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/vms/{id}/provisioning</code></dt><dd>Inspect provisioning status.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/provisioning/probe</code></dt><dd>Check guest execution progress.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/provisioning/retry</code></dt><dd>Retry eligible failed provisioning.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/applications</code></dt><dd>Browse application manifests.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/vms/{id}/applications</code></dt><dd>Review application installations.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/applications</code></dt><dd>Request an installation in a compatible guest.</dd></div>
+        </dl>
+      </section>
+      <section id="backups" class="panel" data-doc-section tabindex="-1">
+        <h2>Snapshots &amp; backups</h2>
+        <p>Protect important data with an independent backup before reverting snapshots or reinstalling.</p>
+        <dl class="docs-list" data-endpoint-list>
+          <div><dt><span class="read">GET</span> <code>/vms/{id}/snapshots</code></dt><dd>List snapshots.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/snapshots</code></dt><dd>Queue a snapshot.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/snapshots/{snapshot_id}/revert</code></dt><dd>Restore a snapshot, discarding later changes.</dd></div>
+          <div><dt><span class="remove">DELETE</span> <code>/vms/{id}/snapshots/{snapshot_id}</code></dt><dd>Remove a snapshot.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/vms/{id}/backups</code></dt><dd>Inspect backups and scheduling.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/backups</code></dt><dd>Request a backup.</dd></div>
+          <div><dt><span>PUT</span> <code>/vms/{id}/backups</code></dt><dd>Set a schedule and retention policy.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/backups/{backup}/verify</code></dt><dd>Recheck a backup’s integrity.</dd></div>
+        </dl>
+      </section>
+      <section id="networks" class="panel" data-doc-section tabindex="-1">
+        <h2>Networks &amp; IP addresses</h2>
+        <p>Query IPv4 and IPv6 inventory before reserving an address. Host addresses and disabled pools are excluded from allocation.</p>
+        <dl class="docs-list" data-endpoint-list>
+          <div><dt><span class="read">GET</span> <code>/network/pools</code></dt><dd>List public and private ranges and default bridges.</dd></div>
+          <div><dt><span>POST</span> <code>/network/pools</code></dt><dd>Create a validated IPv4 or IPv6 CIDR.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/network/addresses</code></dt><dd>List free, used, reserved and main addresses.</dd></div>
+          <div><dt><span>PATCH</span> <code>/network/addresses/{address}</code></dt><dd>Reserve, release or associate an address.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/network/interface-options</code></dt><dd>Inspect interface options for this node.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/vms/{id}/interfaces</code></dt><dd>Read interface diagnostics.</dd></div>
+          <div><dt><span>PUT</span> <code>/dns/defaults</code></dt><dd>Change default resolvers for new guests.</dd></div>
+        </dl>
+      </section>
+      <section id="network-security" class="panel" data-doc-section tabindex="-1">
+        <h2>Network security</h2>
+        <p>The managed IP ownership guard protects addresses in managed pools. Optional BCP38 filters guest source addresses and pins the source MAC. VM firewall and flood protection are opt-in. Enforcement runs on the host and binds policy to TAP interfaces.</p>
+        <dl class="docs-list" data-endpoint-list>
+          <div><dt><span>PATCH</span> <code>/network/security</code></dt><dd>Change host IP ownership or BCP38 policy.</dd></div>
+          <div><dt><span>PATCH</span> <code>/vms/{id}/network-security</code></dt><dd>Update VM firewall and flood thresholds.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/firewall/rules</code></dt><dd>Create a firewall rule.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/network/blacklist</code></dt><dd>Inspect provider allocation restrictions.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/network/abuse-records</code></dt><dd>Review IP abuse evidence.</dd></div>
+        </dl>
+      </section>
+      <section id="images" class="panel" data-doc-section tabindex="-1">
+        <h2>Images &amp; media</h2>
+        <p>Use official sources. For a remote import, supply the expected SHA-256 digest from the publisher.</p>
+        <dl class="docs-list" data-endpoint-list>
+          <div><dt><span class="read">GET</span> <code>/isos</code></dt><dd>Read enabled and disabled catalog entries.</dd></div>
+          <div><dt><span>POST</span> <code>/isos</code></dt><dd>Register a public HTTPS source or a managed local path.</dd></div>
+          <div><dt><span>POST</span> <code>/isos/upload</code></dt><dd>Upload a multipart image.</dd></div>
+          <div><dt><span>POST</span> <code>/isos/{id}/verify</code></dt><dd>Hash a local image or download and verify a remote image.</dd></div>
+          <div><dt><span class="remove">DELETE</span> <code>/isos/{id}</code></dt><dd>Delete the catalog record and retain the local image.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/vms/{id}/media</code></dt><dd>Inspect installation media.</dd></div>
+          <div><dt><span>PUT</span> <code>/vms/{id}/media</code></dt><dd>Mount or eject installation media.</dd></div>
+        </dl>
+      </section>
+      <section id="updates" class="panel" data-doc-section tabindex="-1">
+        <h2>Signed updates</h2>
+        <p>The updater checks the pinned ItzGlace/vexa-vm release feed against the root-owned Ed25519 trust store. Activation approval binds the verified release, manifest digest and selected components to a super administrator’s browser session for 15 minutes.</p>
+        <dl class="docs-list" data-endpoint-list>
+          <div><dt><span class="read">GET</span> <code>/updates</code></dt><dd>Inspect trust, staging and privileged executor status.</dd></div>
+          <div><dt><span>POST</span> <code>/updates/check</code></dt><dd>Verify signed release metadata.</dd></div>
+          <div><dt><span>POST</span> <code>/updates/stage</code></dt><dd>Download and verify the application archive.</dd></div>
+          <div><dt><span>POST</span> <code>/updates/approve</code></dt><dd>Approve selected components after reviewing maintenance impact.</dd></div>
+          <div><dt><span>POST</span> <code>/updates/rollback</code></dt><dd>Request rollback to the available activation snapshot.</dd></div>
+        </dl>
+      </section>
+      <section id="customer-access" class="panel" data-doc-section tabindex="-1">
+        <h2>Customer access</h2>
+        <p>One-time links exchange for scoped cookies. Redact link paths from access logs. Customer sessions cannot change CPU, RAM, disk capacity, port speed, traffic limits or IP ownership. Firewall changes require a dedicated scope and are limited to customer-owned inbound port blocks.</p>
+        <dl class="docs-list" data-endpoint-list>
+          <div><dt><span>POST</span> <code>/vms/{id}/status-tokens</code></dt><dd>Issue a scoped customer link.</dd></div>
+          <div><dt><span class="remove">DELETE</span> <code>/vms/{id}/status-tokens/{token_id}</code></dt><dd>Revoke a customer link.</dd></div>
+          <div><dt><span>POST</span> <code>/vms/{id}/vnc-tokens</code></dt><dd>Issue a one-time console link with a ten-minute lifetime.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/api/public/vm</code></dt><dd>Read the single authorized VM using the customer session. Use this full path without the admin prefix.</dd></div>
+        </dl>
+      </section>
+      <section id="operations" class="panel" data-doc-section tabindex="-1">
+        <h2>Operations &amp; audit logs</h2>
+        <p>For a <code>202 Accepted</code> response, poll the job ID in <code>operation.id</code> until the status is <code>succeeded</code>, <code>failed</code> or <code>cancelled</code>. Avoid repeating a mutation while its job is running.</p>
+        <dl class="docs-list" data-endpoint-list>
+          <div><dt><span class="read">GET</span> <code>/jobs/{id}</code></dt><dd>Read operation status and progress with <code>jobs:read</code>.</dd></div>
+          <div><dt><span>POST</span> <code>/jobs/{id}/cancel</code></dt><dd>Request cancellation with <code>jobs:write</code>.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/audit</code></dt><dd>Review recorded actions, actors and request context.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/host/maintenance</code></dt><dd>Check host maintenance policy.</dd></div>
+          <div><dt><span class="read">GET</span> <code>/alerts</code></dt><dd>Inspect configured alerts.</dd></div>
+        </dl>
+        <div class="docs-sample">
+          <div><span>Running operation · Response excerpt</span></div>
+          <pre tabindex="0"><code>{
   "operation": {
-    "id": "op_01J…",
+    "id": "example-job",
     "kind": "vm.create",
     "status": "running",
-    "progress_percent": 35,
-    "vm_id": "vm_01J…"
+    "progress_percent": 35
   }
-}</code></pre><p class="mt-4 font-mono text-sm text-orbit-300">GET /jobs/{id}</p></section>
-
-      <section id="errors" class="panel scroll-mt-24 p-5 sm:p-7" data-doc-section><h2 class="text-2xl font-extralight text-white">Errors and rate limits</h2><p class="mt-3 text-sm leading-7 text-slate-400">Errors use a stable machine code and a human-readable message. Quote the request ID when reporting a problem.</p><pre class="mt-4 overflow-x-auto rounded-xl border border-white/[.07] bg-[#05051a] p-4 text-sm text-slate-300"><code>{
+}</code></pre>
+        </div>
+      </section>
+      <section id="errors" class="panel" data-doc-section tabindex="-1">
+        <h2>Errors &amp; rate limits</h2>
+        <p>Use the machine-readable <code>error.code</code> to handle failures. Include <code>error.request_id</code> in support requests and remove credentials.</p>
+        <div class="docs-sample">
+          <div><span>Conflict · HTTP 409</span></div>
+          <pre tabindex="0"><code>{
+  "success": false,
   "error": {
     "code": "conflict",
     "message": "conflict: the selected IP address is already assigned",
-    "request_id": "req_01J…"
+    "request_id": "example-request"
   }
-}</code></pre><div class="mt-5 overflow-x-auto"><table class="data-table"><thead><tr><th>Status</th><th>Meaning</th></tr></thead><tbody><tr><td>400</td><td>Invalid request, field or state</td></tr><tr><td>401</td><td>Missing or invalid credential</td></tr><tr><td>403</td><td>Insufficient scope</td></tr><tr><td>404</td><td>Resource not found</td></tr><tr><td>409</td><td>Conflict or duplicate request</td></tr><tr><td>429</td><td>Rate limit exceeded; honor <code>Retry-After</code></td></tr><tr><td>500</td><td>Internal error; inspect request ID</td></tr><tr><td>503</td><td>Hypervisor operation unavailable</td></tr></tbody></table></div></section>
-      <div id="docs-no-results" class="panel hidden p-8 text-center"><h2 class="text-lg font-normal text-white">No documentation matches that search</h2><p class="mt-2 text-sm text-slate-400">Try a route fragment such as “vms” or a concept such as “authentication”.</p></div>
+}</code></pre>
+        </div>
+        <table class="docs-table">
+          <thead><tr><th scope="col">HTTP</th><th scope="col">Next step</th></tr></thead>
+          <tbody>
+            <tr><td>400</td><td>Check the request fields and current resource state.</td></tr>
+            <tr><td>401</td><td>Check the API key or sign in again.</td></tr>
+            <tr><td>403</td><td>Check scopes, source restrictions and CSRF headers.</td></tr>
+            <tr><td>404</td><td>Verify the resource ID and route.</td></tr>
+            <tr><td>409</td><td>Resolve the conflict before retrying.</td></tr>
+            <tr><td>429</td><td>Wait for the interval in <code>Retry-After</code>.</td></tr>
+            <tr><td>500</td><td>Trace the request ID in server logs.</td></tr>
+            <tr><td>503</td><td>Check hypervisor availability.</td></tr>
+          </tbody>
+        </table>
+      </section>
+      <div id="docs-no-results" class="panel hidden p-5">
+        <h2>No matching sections</h2>
+        <p>Try a route fragment such as <code>vms</code> or a topic such as authentication.</p>
+        <button type="button" class="btn-secondary mt-3" data-clear-docs>Clear search</button>
+      </div>
     </article>
   </div>
 </section>
 {% endblock content %}
+{% block scripts %}
+<script defer src="/static/js/doc-browser.js?v={{ asset_version }}"></script>
+{% endblock scripts %}

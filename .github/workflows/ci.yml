@@ -35,5 +35,11 @@ jobs:
           cargo test --locked --all-targets
           cargo test --locked --manifest-path guest-tools/Cargo.toml --workspace
           cargo build --locked --bins
+      - name: Browser regressions and isolated mock panel
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          npm run test:browser
+          node tests/mock_panel.mjs
       - name: Verify clean public source
         run: ./scripts/check-public-release.sh

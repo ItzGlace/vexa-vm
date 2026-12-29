@@ -1,7 +1,8 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Vexa-VM API",
+    "title": "Vexa VM API",
+    "x-product-version": "0.3.0",
     "version": "1.0.0",
     "summary": "Single-node KVM administration and customer self-service API",
     "description": "Administrator automation uses /api/v1 with a scoped bearer API key or administrator session. Customer self-service uses /api/public with a VM-scoped status session. Long-running KVM operations return durable jobs."
@@ -33,6 +34,541 @@
     { "adminSession": [] }
   ],
   "paths": {
+    "/api/v1/hardware/capabilities": {
+      "get": {
+        "tags": ["Host"],
+        "operationId": "getHardwareCapabilities",
+        "summary": "Inspect host feature and queue limits",
+        "description": "Requires host:read or vms:create.",
+        "x-any-of-scopes": ["host:read", "vms:create"],
+        "responses": {
+          "200": {
+            "description": "Inspect host feature and queue limits",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HardwareCapabilities"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/network/interface-options": {
+      "get": {
+        "tags": ["Network"],
+        "operationId": "getInterfaceOptions",
+        "summary": "List available bridges, NIC models and private networks",
+        "x-required-scopes": ["network:read"],
+        "responses": {
+          "200": {
+            "description": "List available bridges, NIC models and private networks",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/InterfaceOptions"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/vms/{vm_id}/interfaces": {
+      "parameters": [{"$ref": "#/components/parameters/VmId"}],
+      "get": {
+        "tags": ["Network"],
+        "operationId": "getVmInterfaces",
+        "summary": "Read interface state and per-link counters",
+        "x-required-scopes": ["vms:read"],
+        "responses": {
+          "200": {
+            "description": "Read interface state and per-link counters",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/VmInterfaces"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/vms/{vm_id}/media": {
+      "parameters": [{"$ref": "#/components/parameters/VmId"}],
+      "get": {
+        "tags": ["Virtual machines"],
+        "operationId": "getVmMedia",
+        "summary": "Inspect removable media and available ISO images",
+        "description": "Image inventory requires isos:read.",
+        "x-required-scopes": ["vms:read"],
+        "responses": {
+          "200": {
+            "description": "Inspect removable media and available ISO images",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/VmMedia"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      },
+      "put": {
+        "tags": ["Virtual machines"],
+        "operationId": "changeVmMedia",
+        "summary": "Mount a verified ISO or eject with image_id null",
+        "description": "Stop the VM first. Pass the current image ID in expected_image_id, or null for an empty tray. A stale request conflicts.",
+        "x-required-scopes": ["vms:read", "isos:read", "vms:reinstall"],
+        "parameters": [{"$ref": "#/components/parameters/CsrfToken"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ChangeMedia"}}}},
+        "responses": {
+          "200": {
+            "description": "Mount a verified ISO or eject with image_id null",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MediaChanged"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/host/maintenance": {
+      "get": {
+        "tags": ["Host"],
+        "operationId": "getNodeMaintenance",
+        "summary": "Read node maintenance mode",
+        "description": "Requires host:read or settings:read.",
+        "x-any-of-scopes": ["host:read", "settings:read"],
+        "responses": {
+          "200": {
+            "description": "Read node maintenance mode",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HostMaintenance"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      },
+      "put": {
+        "tags": ["Host"],
+        "operationId": "setNodeMaintenance",
+        "summary": "Set node maintenance mode using the current revision",
+        "x-required-scopes": ["settings:read", "settings:write"],
+        "parameters": [{"$ref": "#/components/parameters/CsrfToken"}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ChangeHostMaintenance"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "Set node maintenance mode using the current revision",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HostMaintenance"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/vms/{vm_id}/annotations": {
+      "parameters": [{"$ref": "#/components/parameters/VmId"}],
+      "get": {
+        "tags": ["Virtual machines"],
+        "operationId": "getVmAnnotations",
+        "summary": "Read private operator notes and tags",
+        "x-required-scopes": ["vms:read"],
+        "responses": {
+          "200": {
+            "description": "Read private operator notes and tags",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/VmAnnotations"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      },
+      "put": {
+        "tags": ["Virtual machines"],
+        "operationId": "updateVmAnnotations",
+        "summary": "Replace notes and tags using the canonical VM ID and current revision",
+        "x-required-scopes": ["vms:read", "vms:edit"],
+        "parameters": [{"$ref": "#/components/parameters/CsrfToken"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ChangeVmAnnotations"}}}},
+        "responses": {
+          "200": {
+            "description": "Replace notes and tags using the canonical VM ID and current revision",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/VmAnnotations"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/vm-tags": {
+      "get": {
+        "tags": ["Virtual machines"],
+        "operationId": "listVmTags",
+        "summary": "List tags by VM identifier",
+        "x-required-scopes": ["vms:read"],
+        "responses": {
+          "200": {
+            "description": "List tags by VM identifier",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/VmTags"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/alerts": {
+      "get": {
+        "tags": ["Host"],
+        "operationId": "getNodeAlerts",
+        "summary": "Read alert policy and recent events",
+        "security": [{"adminSession": []}],
+        "description": "Requires an admin or super_admin browser session.",
+        "x-required-scopes": ["settings:read", "host:read", "vms:read"],
+        "responses": {
+          "200": {
+            "description": "Read alert policy and recent events",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NodeAlerts"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      },
+      "put": {
+        "tags": ["Host"],
+        "operationId": "setAlertPolicy",
+        "summary": "Replace alert thresholds using the current revision",
+        "security": [{"adminSession": []}],
+        "description": "Requires an admin or super_admin browser session.",
+        "x-required-scopes": ["settings:read", "host:read", "vms:read", "settings:write"],
+        "parameters": [{"$ref": "#/components/parameters/CsrfToken"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AlertPolicy"}}}},
+        "responses": {
+          "200": {
+            "description": "Replace alert thresholds using the current revision",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NodeAlerts"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/vms/{vm_id}/backups": {
+      "parameters": [{"$ref": "#/components/parameters/VmId"}],
+      "get": {
+        "tags": ["Virtual machines"],
+        "operationId": "getVmBackups",
+        "summary": "List backup records and daily schedule",
+        "security": [{"adminSession": []}],
+        "description": "Requires an admin or super_admin browser session.",
+        "x-required-scopes": ["vms:read", "vms:snapshots:write"],
+        "responses": {
+          "200": {
+            "description": "List backup records and daily schedule",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/VmBackups"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      },
+      "put": {
+        "tags": ["Virtual machines"],
+        "operationId": "setVmBackupSchedule",
+        "summary": "Update daily backup schedule and retention",
+        "security": [{"adminSession": []}],
+        "description": "Requires an admin or super_admin browser session.",
+        "x-required-scopes": ["vms:read", "vms:snapshots:write"],
+        "parameters": [{"$ref": "#/components/parameters/CsrfToken"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BackupSchedule"}}}},
+        "responses": {
+          "200": {
+            "description": "Update daily backup schedule and retention",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BackupScheduleSaved"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      },
+      "post": {
+        "tags": ["Virtual machines"],
+        "operationId": "createVmBackup",
+        "summary": "Queue a backup for a stopped VM",
+        "security": [{"adminSession": []}],
+        "description": "Requires an admin or super_admin browser session.",
+        "x-required-scopes": ["vms:read", "vms:snapshots:write"],
+        "parameters": [{"$ref": "#/components/parameters/CsrfToken"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BackupConfirmation"}}}},
+        "responses": {
+          "202": {
+            "description": "Queue a backup for a stopped VM",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BackupTask"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/vms/{vm_id}/backups/{backup}/verify": {
+      "parameters": [{"$ref": "#/components/parameters/VmId"}, {"name": "backup", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+      "post": {
+        "tags": ["Virtual machines"],
+        "operationId": "verifyVmBackup",
+        "summary": "Queue verification of a recorded backup checksum",
+        "security": [{"adminSession": []}],
+        "description": "Requires an admin or super_admin browser session.",
+        "x-required-scopes": ["vms:read", "vms:snapshots:write"],
+        "parameters": [{"$ref": "#/components/parameters/CsrfToken"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BackupConfirmation"}}}},
+        "responses": {
+          "202": {
+            "description": "Queue verification of a recorded backup checksum",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/BackupTask"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/applications": {
+      "get": {
+        "tags": ["Virtual machines"],
+        "operationId": "getApplicationCatalog",
+        "summary": "List application manifests and availability",
+        "x-required-scopes": ["vms:read"],
+        "responses": {
+          "200": {
+            "description": "List application manifests and availability",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ApplicationCatalog"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/vms/{vm_id}/applications": {
+      "parameters": [{"$ref": "#/components/parameters/VmId"}],
+      "get": {
+        "tags": ["Virtual machines"],
+        "operationId": "getVmApplications",
+        "summary": "Read application progress and installation history",
+        "x-required-scopes": ["vms:read"],
+        "responses": {
+          "200": {
+            "description": "Read application progress and installation history",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/InstallationList"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      },
+      "post": {
+        "tags": ["Virtual machines"],
+        "operationId": "installVmApplication",
+        "summary": "Queue a confirmed application installation or safe retry",
+        "security": [{"adminSession": []}],
+        "description": "Requires an admin or super_admin browser session.",
+        "x-required-scopes": ["vms:read", "vms:edit", "vms:reinstall"],
+        "parameters": [{"$ref": "#/components/parameters/CsrfToken"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/InstallApplication"}}}},
+        "responses": {
+          "202": {
+            "description": "Queue a confirmed application installation or safe retry",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/InstallationAccepted"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/provisioning/templates": {
+      "get": {
+        "tags": ["Virtual machines"],
+        "operationId": "listProvisioningTemplates",
+        "summary": "List saved plan names and platforms",
+        "security": [{"adminSession": []}],
+        "description": "Requires an admin or super_admin browser session.",
+        "x-required-scopes": ["vms:create"],
+        "responses": {
+          "200": {
+            "description": "List saved plan names and platforms",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TemplateIndex"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      },
+      "post": {
+        "tags": ["Virtual machines"],
+        "operationId": "saveProvisioningTemplate",
+        "summary": "Save an encrypted provisioning template",
+        "security": [{"adminSession": []}],
+        "description": "Requires an admin or super_admin browser session.",
+        "x-required-scopes": ["vms:create"],
+        "parameters": [{"$ref": "#/components/parameters/CsrfToken"}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProvisioningTemplate"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "Save an encrypted provisioning template",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SavedTemplate"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/provisioning/templates/{template_id}": {
+      "parameters": [{"name": "template_id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+      "get": {
+        "tags": ["Virtual machines"],
+        "operationId": "getProvisioningTemplate",
+        "summary": "Read a private provisioning plan without caching",
+        "security": [{"adminSession": []}],
+        "description": "Requires an admin or super_admin browser session.",
+        "x-required-scopes": ["vms:create"],
+        "responses": {
+          "200": {
+            "description": "Read a private provisioning plan without caching",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProvisioningTemplate"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      },
+      "delete": {
+        "tags": ["Virtual machines"],
+        "operationId": "deleteProvisioningTemplate",
+        "summary": "Delete a saved provisioning template",
+        "security": [{"adminSession": []}],
+        "description": "Requires an admin or super_admin browser session.",
+        "x-required-scopes": ["vms:create"],
+        "parameters": [{"$ref": "#/components/parameters/CsrfToken"}],
+        "responses": {
+          "200": {
+            "description": "Delete a saved provisioning template",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DeletedTemplate"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/vms/{vm_id}/provisioning": {
+      "parameters": [{"$ref": "#/components/parameters/VmId"}],
+      "get": {
+        "tags": ["Virtual machines"],
+        "operationId": "getVmProvisioning",
+        "summary": "Inspect first-boot status and events",
+        "security": [{"adminSession": []}],
+        "description": "Requires an admin or super_admin browser session.",
+        "x-required-scopes": ["vms:create", "vms:read"],
+        "responses": {
+          "200": {
+            "description": "Inspect first-boot status and events",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProvisioningReport"}}}
+          },
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/vms/{vm_id}/provisioning/probe": {
+      "parameters": [{"$ref": "#/components/parameters/VmId"}],
+      "post": {
+        "tags": ["Virtual machines"],
+        "operationId": "probeVmProvisioning",
+        "summary": "Refresh guest provisioning status",
+        "security": [{"adminSession": []}],
+        "description": "Requires an admin or super_admin browser session.",
+        "x-required-scopes": ["vms:create", "vms:read"],
+        "parameters": [{"$ref": "#/components/parameters/CsrfToken"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProvisioningProbe"}}}},
+        "responses": {
+          "200": {
+            "description": "Refresh guest provisioning status",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProvisioningReport"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
+    "/api/v1/vms/{vm_id}/provisioning/retry": {
+      "parameters": [{"$ref": "#/components/parameters/VmId"}],
+      "post": {
+        "tags": ["Virtual machines"],
+        "operationId": "retryVmProvisioning",
+        "summary": "Retry an eligible guest script after explicit confirmation",
+        "security": [{"adminSession": []}],
+        "description": "Requires an admin or super_admin browser session.",
+        "x-required-scopes": ["vms:create", "vms:read", "vms:power", "vms:password:write"],
+        "parameters": [{"$ref": "#/components/parameters/CsrfToken"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProvisioningRetry"}}}},
+        "responses": {
+          "200": {
+            "description": "Retry an eligible guest script after explicit confirmation",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ProvisioningReport"}}}
+          },
+          "400": {"$ref": "#/components/responses/BadRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "403": {"$ref": "#/components/responses/Forbidden"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "409": {"$ref": "#/components/responses/Conflict"},
+          "429": {"$ref": "#/components/responses/RateLimited"}
+        }
+      }
+    },
     "/api/v1/mcp/setup": {
       "get": {
         "tags": [
@@ -512,7 +1048,7 @@
         "operationId": "createVm",
         "summary": "Queue virtual-machine creation",
         "description": "For blank, cloud-init, and automatic images, omitting password generates a stored provisioning password. Manual installer images reject a password value and neither generate nor store one. Capacity admission is serialized through provisional VM and job publication; non-error CPU/RAM allocations and unmaterialized creating-disk reservations are counted before a request is accepted.",
-        "x-required-scopes": ["vms:write"],
+        "x-required-scopes": ["vms:create"],
         "parameters": [
           { "$ref": "#/components/parameters/IdempotencyKey" },
           { "$ref": "#/components/parameters/CsrfToken" }
@@ -547,7 +1083,7 @@
         "operationId": "updateVm",
         "summary": "Update VM metadata or resources",
         "description": "A hostname change is persisted and attempted live through authenticated Vexa Guest Tools. Inspect guest_tools rather than inferring live guest success from HTTP 200. Resource changes are represented by the optional operation job.",
-        "x-required-scopes": ["vms:write"],
+        "x-field-scopes": {"resources":"vms:resources:write","traffic_limit_bytes":"vms:traffic:write","general":"vms:edit"},
         "parameters": [
           { "$ref": "#/components/parameters/IdempotencyKey" },
           { "$ref": "#/components/parameters/CsrfToken" }
@@ -567,7 +1103,7 @@
         "operationId": "deleteVm",
         "summary": "Queue virtual-machine deletion",
         "description": "A retry with the same Idempotency-Key returns the original deletion job even after the VM row has been removed.",
-        "x-required-scopes": ["vms:write"],
+        "x-required-scopes": ["vms:delete"],
         "parameters": [
           { "$ref": "#/components/parameters/IdempotencyKey" },
           { "$ref": "#/components/parameters/CsrfToken" }
@@ -610,7 +1146,7 @@
         "operationId": "setVmMaintenance",
         "summary": "Enable or clear the customer-mutation maintenance window",
         "description": "Maintenance does not pause or power off the guest. Customer reads remain available, but customer mutations return 409 until maintenance is cleared.",
-        "x-required-scopes": ["vms:write"],
+        "x-required-scopes": ["vms:edit"],
         "parameters": [{ "$ref": "#/components/parameters/VmId" }, { "$ref": "#/components/parameters/CsrfToken" }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VmMaintenanceUpdate" } } } },
         "responses": {
@@ -628,7 +1164,7 @@
         "operationId": "setVmDiskProtection",
         "summary": "Set deletion and reinstall safeguards",
         "description": "Both safeguards default to false. A deletion lock rejects VM deletion; snapshot_before_reinstall aborts disk replacement unless its pre-reinstall snapshot succeeds.",
-        "x-required-scopes": ["vms:write"],
+        "x-required-scopes": ["vms:edit"],
         "parameters": [{ "$ref": "#/components/parameters/VmId" }, { "$ref": "#/components/parameters/CsrfToken" }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VmDiskProtectionUpdate" } } } },
         "responses": {
@@ -658,7 +1194,7 @@
         "operationId": "updateVmNetworkSecurity",
         "summary": "Update opt-in VM firewall and DDoS policy",
         "description": "All protection defaults are off. Enabling DDoS requires at least one supported limiter/protection. A non-null concurrent_connection_limit is rejected in this release.",
-        "x-required-scopes": ["vms:write"],
+        "x-required-scopes": ["vms:network:write"],
         "parameters": [{ "$ref": "#/components/parameters/CsrfToken" }],
         "requestBody": { "required": true, "content": { "application/merge-patch+json": { "schema": { "$ref": "#/components/schemas/VmNetworkSecurityPatch" } }, "application/json": { "schema": { "$ref": "#/components/schemas/VmNetworkSecurityPatch" } } } },
         "responses": {
@@ -686,7 +1222,7 @@
         "tags": ["Virtual machines", "Network"],
         "operationId": "createVmFirewallRule",
         "summary": "Create a disabled-by-default VM firewall rule",
-        "x-required-scopes": ["vms:write"],
+        "x-required-scopes": ["vms:network:write"],
         "parameters": [{ "$ref": "#/components/parameters/CsrfToken" }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FirewallRuleCreate" } } } },
         "responses": {
@@ -698,7 +1234,7 @@
     "/api/v1/vms/{vm_id}/firewall/rules/{rule_id}": {
       "parameters": [{ "$ref": "#/components/parameters/VmId" }, { "$ref": "#/components/parameters/FirewallRuleId" }],
       "patch": {
-        "tags": ["Virtual machines", "Network"], "operationId": "updateVmFirewallRule", "summary": "Update and reconcile a VM firewall rule", "x-required-scopes": ["vms:write"],
+        "tags": ["Virtual machines", "Network"], "operationId": "updateVmFirewallRule", "summary": "Update and reconcile a VM firewall rule", "x-required-scopes": ["vms:network:write"],
         "parameters": [{ "$ref": "#/components/parameters/CsrfToken" }],
         "requestBody": { "required": true, "content": { "application/merge-patch+json": { "schema": { "$ref": "#/components/schemas/FirewallRulePatch" } }, "application/json": { "schema": { "$ref": "#/components/schemas/FirewallRulePatch" } } } },
         "responses": {
@@ -707,7 +1243,7 @@
         }
       },
       "delete": {
-        "tags": ["Virtual machines", "Network"], "operationId": "deleteVmFirewallRule", "summary": "Delete and reconcile a VM firewall rule", "x-required-scopes": ["vms:write"],
+        "tags": ["Virtual machines", "Network"], "operationId": "deleteVmFirewallRule", "summary": "Delete and reconcile a VM firewall rule", "x-required-scopes": ["vms:network:write"],
         "parameters": [{ "$ref": "#/components/parameters/CsrfToken" }],
         "responses": {
           "200": { "description": "Rule deleted and policy reconciled", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FirewallRuleDeleteResult" } } } },
@@ -742,7 +1278,7 @@
         "tags": ["Virtual machines"],
         "operationId": "resetVmTraffic",
         "summary": "Reset VM traffic accounting and restore a quota-blocked link",
-        "x-required-scopes": ["vms:write"],
+        "x-required-scopes": ["vms:traffic:write"],
         "parameters": [
           { "$ref": "#/components/parameters/VmId" },
           { "$ref": "#/components/parameters/CsrfToken" }
@@ -799,7 +1335,7 @@
         "operationId": "replaceVmDns",
         "summary": "Replace stored VM DNS provisioning records",
         "description": "Stores the desired values and attempts an authenticated live update when Vexa Guest Tools is connected. Inspect guest_tools.applied/pending.",
-        "x-required-scopes": ["vms:write"],
+        "x-required-scopes": ["vms:network:write"],
         "parameters": [{ "$ref": "#/components/parameters/CsrfToken" }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DnsUpdate" } } } },
         "responses": {
@@ -854,7 +1390,7 @@
         "responses": { "200": { "description": "Stored SSH public keys", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SshKeysConfiguration" } } } }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" } }
       },
       "put": {
-        "tags": ["Virtual machines"], "operationId": "replaceVmSshKeys", "summary": "Replace stored SSH keys and attempt a live Guest Tools update", "x-required-scopes": ["vms:write"],
+        "tags": ["Virtual machines"], "operationId": "replaceVmSshKeys", "summary": "Replace stored SSH keys and attempt a live Guest Tools update", "x-required-scopes": ["vms:edit"],
         "parameters": [{ "$ref": "#/components/parameters/CsrfToken" }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SshKeysUpdate" } } } },
         "responses": { "200": { "description": "SSH keys stored with live-application result", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SshKeysStored" } } } }, "400": { "$ref": "#/components/responses/BadRequest" }, "401": { "$ref": "#/components/responses/Unauthorized" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" } }
@@ -892,7 +1428,7 @@
         "tags": ["Virtual machines"],
         "operationId": "createVmSnapshot",
         "summary": "Queue snapshot creation",
-        "x-required-scopes": ["vms:write"],
+        "x-required-scopes": ["vms:snapshots:write"],
         "parameters": [
           { "$ref": "#/components/parameters/IdempotencyKey" },
           { "$ref": "#/components/parameters/CsrfToken" }
@@ -913,7 +1449,7 @@
         "tags": ["Virtual machines"],
         "operationId": "deleteVmSnapshot",
         "summary": "Delete a snapshot synchronously",
-        "x-required-scopes": ["vms:write"],
+        "x-required-scopes": ["vms:snapshots:write"],
         "parameters": [
           { "$ref": "#/components/parameters/VmId" },
           { "$ref": "#/components/parameters/SnapshotId" },
@@ -934,7 +1470,7 @@
         "tags": ["Virtual machines"],
         "operationId": "revertVmSnapshot",
         "summary": "Revert a snapshot synchronously",
-        "x-required-scopes": ["vms:write"],
+        "x-required-scopes": ["vms:snapshots:write"],
         "parameters": [
           { "$ref": "#/components/parameters/VmId" },
           { "$ref": "#/components/parameters/SnapshotId" },
@@ -955,7 +1491,7 @@
         "tags": ["Virtual machines"],
         "operationId": "createStatusToken",
         "summary": "Create a VM-scoped customer status link",
-        "x-required-scopes": ["vms:write"],
+        "x-required-scopes": ["vms:edit"],
         "parameters": [
           { "$ref": "#/components/parameters/VmId" },
           { "$ref": "#/components/parameters/CsrfToken" }
@@ -979,7 +1515,7 @@
         "tags": ["Virtual machines"],
         "operationId": "revokeStatusToken",
         "summary": "Revoke a customer status token",
-        "x-required-scopes": ["vms:write"],
+        "x-required-scopes": ["vms:edit"],
         "parameters": [
           { "$ref": "#/components/parameters/VmId" },
           { "$ref": "#/components/parameters/TokenId" },
@@ -1832,7 +2368,7 @@
         "operationId": "compatibilityCreateVm",
         "summary": "Compatibility alias for POST /api/v1/vms",
         "deprecated": true,
-        "x-required-scopes": ["vms:write"],
+        "x-required-scopes": ["vms:create"],
         "parameters": [
           { "$ref": "#/components/parameters/IdempotencyKey" },
           { "$ref": "#/components/parameters/CsrfToken" }
@@ -2780,6 +3316,574 @@
         "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/EnrichedVm" } }, "page": { "$ref": "#/components/schemas/VmListPage" } },
         "additionalProperties": false
       },
+      "HardwareCapabilities": {
+        "type": "object",
+        "properties": {
+          "online_cpus": {"type": "array", "items": {"type": "integer", "minimum": 0}, "uniqueItems": true},
+          "max_vcpus": {"type": "integer", "minimum": 0},
+          "cpu_models": {"type": "array", "items": {"type": "string"}},
+          "nested_feature": {"type": ["string", "null"]},
+          "hugepages_free_mib": {"type": "integer", "minimum": 0},
+          "secure_boot": {"type": "boolean"},
+          "tpm2": {"type": "boolean"},
+          "max_disk_queues": {"type": "integer", "minimum": 0},
+          "iothreads": {"type": "boolean"},
+          "hyperv": {"type": "boolean"},
+          "uefi": {"type": "boolean"},
+          "numa_nodes": {"type": "array", "items": {"type": "integer", "minimum": 0}, "uniqueItems": true},
+          "mock": {"type": "boolean"},
+          "ssd": {"type": "boolean"},
+          "disk_multiqueue": {"type": "boolean"}
+        },
+        "required": ["online_cpus", "max_vcpus", "cpu_models", "nested_feature", "hugepages_free_mib", "secure_boot", "tpm2", "max_disk_queues", "iothreads", "hyperv", "uefi", "numa_nodes", "mock", "ssd", "disk_multiqueue"]
+      },
+      "HardwareOptions": {
+        "type": "object",
+        "properties": {
+          "cpu_model": {
+            "type": "string",
+            "maxLength": 128,
+            "default": "host-passthrough",
+            "description": "Use a cpu_models entry from the host."
+          },
+          "sockets": {"type": "integer", "minimum": 1, "maximum": 512},
+          "cores": {"type": "integer", "minimum": 1, "maximum": 512},
+          "threads": {"type": "integer", "minimum": 1, "maximum": 512},
+          "affinity": {"type": "array", "items": {"type": "integer", "minimum": 0}, "uniqueItems": true},
+          "pins": {
+            "type": "array",
+            "items": {"type": "integer", "minimum": 0},
+            "description": "One online host CPU ID per vCPU within affinity, or an empty array."
+          },
+          "cpu_shares": {"type": "integer", "minimum": 2, "maximum": 262144},
+          "cpu_percent": {"type": "integer", "minimum": 1, "description": "At most 100 times vcpus.", "maximum": 51200},
+          "hotplug_max": {
+            "type": "integer",
+            "minimum": 2,
+            "description": "Higher than vcpus. Requires no fixed topology or pins.",
+            "maximum": 512
+          },
+          "numa_nodes": {"type": "array", "items": {"type": "integer", "minimum": 0}, "uniqueItems": true},
+          "nested": {"type": "boolean", "default": false},
+          "hyperv": {"type": "boolean", "default": false},
+          "balloon": {"type": "boolean", "default": true},
+          "hugepages": {"type": "boolean", "default": false},
+          "secure_boot": {"type": "boolean", "default": false},
+          "tpm2": {"type": "boolean", "default": false},
+          "boot_order": {"type": "string", "enum": ["disk", "cdrom", "network"]},
+          "boot_menu": {"type": "boolean", "default": false},
+          "crash_policy": {"type": "string", "enum": ["restart", "destroy", "preserve"]},
+          "guest_agent": {"type": "boolean", "default": true},
+          "serial": {"type": "boolean", "default": true},
+          "disk_bus": {"type": "string", "enum": ["virtio", "sata", "scsi"]},
+          "disk_cache": {"type": "string", "enum": ["none", "writethrough", "writeback", "directsync"]},
+          "discard": {"type": "boolean", "default": true},
+          "ssd": {"type": "boolean", "default": false},
+          "disk_iops": {"type": "integer", "minimum": 1, "maximum": 10000000},
+          "disk_mib_s": {"type": "integer", "minimum": 1, "maximum": 1048576},
+          "io_thread": {"type": "boolean", "default": false},
+          "disk_queues": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "VirtIO only. Omit for automatic selection. Cannot exceed vcpus or max_disk_queues.",
+            "maximum": 512
+          }
+        },
+        "description": "Creation only. Non-default options require vms:resources:write. Supply sockets, cores and threads together with product equal to vcpus, or omit all three.",
+        "additionalProperties": false
+      },
+      "InterfaceOptions": {
+        "type": "object",
+        "properties": {
+          "bridges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {"name": {"type": "string"}, "mtu": {"type": "integer", "minimum": 0}, "vlan": {"type": "boolean"}},
+              "required": ["name", "mtu", "vlan"]
+            }
+          },
+          "private_networks": {"type": "array", "items": {"type": "string"}},
+          "models": {"type": "array", "items": {"type": "string"}},
+          "max_queues": {"type": "integer", "minimum": 0},
+          "simulated": {"type": "boolean"}
+        },
+        "required": ["bridges", "private_networks", "models", "max_queues", "simulated"]
+      },
+      "VmInterfaces": {
+        "type": "object",
+        "properties": {
+          "simulated": {"type": "boolean"},
+          "active": {"type": "boolean"},
+          "interfaces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "mac": {"type": "string"},
+                "source": {"type": ["string", "null"]},
+                "model": {"type": ["string", "null"]},
+                "target": {"type": ["string", "null"]},
+                "link_up": {"type": ["boolean", "null"]},
+                "rx_bytes": {"type": ["integer", "null"], "minimum": 0},
+                "tx_bytes": {"type": ["integer", "null"], "minimum": 0},
+                "rx_errors": {"type": ["integer", "null"], "minimum": 0},
+                "tx_errors": {"type": ["integer", "null"], "minimum": 0},
+                "rx_drops": {"type": ["integer", "null"], "minimum": 0},
+                "tx_drops": {"type": ["integer", "null"], "minimum": 0},
+                "queues": {"type": ["integer", "null"], "minimum": 0},
+                "vlan": {"type": ["integer", "null"], "minimum": 0},
+                "mtu": {"type": ["integer", "null"], "minimum": 0},
+                "download_mbps": {"type": ["integer", "null"], "minimum": 0},
+                "upload_mbps": {"type": ["integer", "null"], "minimum": 0},
+                "private_address": {"type": ["string", "null"]}
+              }
+            }
+          }
+        },
+        "required": ["simulated", "active", "interfaces"]
+      },
+      "NetworkOptions": {
+        "type": "object",
+        "properties": {
+          "model": {"type": "string", "enum": ["virtio", "e1000e", "rtl8139"]},
+          "queues": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "VirtIO only. Cannot exceed vcpus. Omit for automatic selection.",
+            "maximum": 8
+          },
+          "mtu": {"type": "integer", "minimum": 1280, "maximum": 9000},
+          "vlan": {"type": "integer", "minimum": 1, "maximum": 4094},
+          "download_mbps": {"type": "integer", "minimum": 1, "maximum": 1000000},
+          "upload_mbps": {"type": "integer", "minimum": 1, "maximum": 1000000},
+          "private": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {"network": {"type": "string"}, "address": {"type": "string", "format": "ipv4"}},
+              "required": ["network", "address"],
+              "additionalProperties": false
+            },
+            "maxItems": 3
+          }
+        },
+        "description": "Non-default options require vms:network:write. Use current host options and isolated RFC 1918 private addresses. Private NICs require autostart disabled. Directional rates cannot exceed network_limit_mbps.",
+        "additionalProperties": false
+      },
+      "VmMedia": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string"},
+          "autostart": {"type": "boolean"},
+          "can_change": {"type": "boolean"},
+          "can_autostart": {"type": "boolean"},
+          "stopped": {"type": "boolean"},
+          "busy": {"type": "boolean"},
+          "drives": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "target": {"type": "string"},
+                "image_id": {"type": ["string", "null"]},
+                "protected": {"type": "boolean"},
+                "present": {"type": "boolean"}
+              },
+              "required": ["target", "image_id", "protected", "present"]
+            }
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {"id": {"type": "string"}, "name": {"type": "string"}},
+              "required": ["id", "name"]
+            }
+          }
+        },
+        "required": ["name", "autostart", "can_change", "can_autostart", "stopped", "busy", "drives", "images"]
+      },
+      "ChangeMedia": {
+        "type": "object",
+        "properties": {
+          "target": {"type": "string", "enum": ["sdb", "sdc", "sdd", "sde", "sdf"]},
+          "image_id": {"type": ["string", "null"]},
+          "expected_image_id": {"type": ["string", "null"]},
+          "confirmation": {"type": "string", "description": "Exact case-sensitive VM name."}
+        },
+        "required": ["target", "image_id", "expected_image_id", "confirmation"],
+        "additionalProperties": false
+      },
+      "MediaChanged": {
+        "type": "object",
+        "properties": {"applied": {"type": "boolean"}, "target": {"type": "string"}, "image_id": {"type": ["string", "null"]}},
+        "required": ["applied", "target", "image_id"]
+      },
+      "HostMaintenance": {
+        "type": "object",
+        "properties": {
+          "enabled": {"type": "boolean"},
+          "reason": {"type": "string", "maxLength": 240, "description": "Single line. Required when enabled."},
+          "revision": {"type": "integer", "minimum": 0},
+          "updated_at": {"type": ["integer", "null"], "minimum": 0},
+          "can_edit": {"type": "boolean"}
+        },
+        "required": ["enabled", "reason", "revision", "updated_at", "can_edit"]
+      },
+      "ChangeHostMaintenance": {
+        "type": "object",
+        "properties": {
+          "enabled": {"type": "boolean"},
+          "reason": {"type": "string", "maxLength": 240, "description": "Single line. Required when enabled."},
+          "revision": {"type": "integer", "minimum": 0}
+        },
+        "required": ["enabled", "reason", "revision"],
+        "additionalProperties": false
+      },
+      "VmAnnotations": {
+        "type": "object",
+        "properties": {
+          "vm_id": {"type": "string", "format": "uuid"},
+          "tags": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,32}$"}, "maxItems": 16},
+          "notes": {"type": "string", "maxLength": 4096},
+          "revision": {"type": "integer", "minimum": 0},
+          "updated_at": {"type": ["integer", "null"], "minimum": 0},
+          "can_edit": {"type": "boolean"}
+        },
+        "required": ["vm_id", "tags", "notes", "revision", "updated_at", "can_edit"]
+      },
+      "ChangeVmAnnotations": {
+        "type": "object",
+        "properties": {
+          "vm_id": {"type": "string", "format": "uuid"},
+          "tags": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,32}$"}, "maxItems": 16},
+          "notes": {"type": "string", "maxLength": 4096},
+          "revision": {"type": "integer", "minimum": 0}
+        },
+        "required": ["vm_id", "tags", "notes", "revision"],
+        "additionalProperties": false
+      },
+      "VmTags": {
+        "type": "object",
+        "properties": {
+          "tags": {
+            "type": "object",
+            "additionalProperties": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,32}$"}, "maxItems": 16}
+          }
+        },
+        "required": ["tags"]
+      },
+      "AlertPolicy": {
+        "type": "object",
+        "properties": {
+          "revision": {"type": "integer", "minimum": 0},
+          "host_cpu": {"type": ["integer", "null"], "minimum": 1, "maximum": 100, "description": "Whole percent. Send null to disable."},
+          "host_memory": {"type": ["integer", "null"], "minimum": 1, "maximum": 100, "description": "Whole percent. Send null to disable."},
+          "host_storage": {"type": ["integer", "null"], "minimum": 1, "maximum": 100, "description": "Whole percent. Send null to disable."},
+          "vm_cpu": {"type": ["integer", "null"], "minimum": 1, "maximum": 100, "description": "Whole percent. Send null to disable."},
+          "vm_traffic": {"type": ["integer", "null"], "minimum": 1, "maximum": 100, "description": "Whole percent. Send null to disable."}
+        },
+        "required": ["revision", "host_cpu", "host_memory", "host_storage", "vm_cpu", "vm_traffic"],
+        "additionalProperties": false
+      },
+      "NodeAlerts": {
+        "type": "object",
+        "properties": {
+          "policy": {"$ref": "#/components/schemas/AlertPolicy"},
+          "can_write": {"type": "boolean"},
+          "active_count": {"type": "integer", "minimum": 0},
+          "alerts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "integer", "minimum": 0},
+                "metric": {"type": "string"},
+                "vm_id": {"type": ["string", "null"]},
+                "vm_name": {"type": ["string", "null"]},
+                "threshold": {"type": "integer", "minimum": 0},
+                "value": {"type": "number"},
+                "sampled_at": {"type": "integer", "minimum": 0},
+                "opened_at": {"type": "integer", "minimum": 0},
+                "closed_at": {"type": ["integer", "null"], "minimum": 0},
+                "reason": {"type": ["string", "null"]},
+                "stale": {"type": "boolean"}
+              },
+              "required": ["id", "metric", "vm_id", "vm_name", "threshold", "value", "sampled_at", "opened_at", "closed_at", "reason", "stale"]
+            },
+            "maxItems": 50
+          },
+          "notifications": {}
+        },
+        "required": ["policy", "can_write", "active_count", "alerts", "notifications"]
+      },
+      "BackupSchedule": {
+        "type": "object",
+        "properties": {
+          "enabled": {"type": "boolean"},
+          "hour_utc": {"type": "integer", "minimum": 0, "maximum": 23},
+          "retain": {"type": "integer", "minimum": 1, "maximum": 30},
+          "confirmation": {"type": "string", "description": "Exact case-sensitive VM name."}
+        },
+        "required": ["enabled", "hour_utc", "retain", "confirmation"],
+        "additionalProperties": false
+      },
+      "BackupConfirmation": {
+        "type": "object",
+        "properties": {"confirmation": {"type": "string", "description": "Exact case-sensitive VM name."}},
+        "required": ["confirmation"],
+        "additionalProperties": false
+      },
+      "BackupTask": {
+        "type": "object",
+        "properties": {"id": {"type": "string", "format": "uuid"}, "status": {"type": "string", "enum": ["queued", "verifying"]}},
+        "required": ["id", "status"]
+      },
+      "BackupScheduleSaved": {"type": "object", "properties": {"saved": {"type": "boolean"}}, "required": ["saved"]},
+      "VmBackups": {
+        "type": "object",
+        "properties": {
+          "vm_name": {"type": "string"},
+          "mock": {"type": "boolean"},
+          "powered_off": {"type": "boolean"},
+          "schedule": {
+            "type": "object",
+            "properties": {
+              "enabled": {"type": "boolean"},
+              "hour_utc": {"type": "integer", "minimum": 0, "maximum": 23},
+              "retain": {"type": "integer", "minimum": 1, "maximum": 30}
+            },
+            "required": ["enabled", "hour_utc", "retain"]
+          },
+          "backups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string", "format": "uuid"},
+                "created_at": {"type": "integer", "minimum": 0},
+                "origin": {"type": "string"},
+                "status": {"type": "string"},
+                "size_bytes": {"type": ["integer", "null"], "minimum": 0},
+                "sha256": {"type": ["string", "null"]},
+                "verified_at": {"type": ["integer", "null"], "minimum": 0},
+                "message": {"type": ["string", "null"]}
+              },
+              "required": ["id", "created_at", "origin", "status", "size_bytes", "sha256", "verified_at", "message"]
+            },
+            "maxItems": 100
+          }
+        },
+        "required": ["vm_name", "mock", "powered_off", "schedule", "backups"]
+      },
+      "ManifestField": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string"},
+          "label": {"type": "string"},
+          "default": {"type": "string"},
+          "options": {"type": "array", "items": {"type": "string"}},
+          "help": {"type": "string"}
+        },
+        "required": ["name", "label", "default", "options", "help"]
+      },
+      "ApplicationManifest": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string"},
+          "name": {"type": "string"},
+          "description": {"type": "string"},
+          "category": {"type": "string"},
+          "version": {"type": "string"},
+          "license": {"type": "string"},
+          "source": {"type": "string"},
+          "access": {"type": "string"},
+          "status": {"type": "string"},
+          "min_vcpus": {"type": "integer", "minimum": 0},
+          "min_memory_mib": {"type": "integer", "minimum": 0},
+          "min_disk_gib": {"type": "integer", "minimum": 0},
+          "ports": {"type": "array", "items": {"type": "string"}},
+          "oses": {"type": "array", "items": {"type": "string"}},
+          "fields": {"type": "array", "items": {"$ref": "#/components/schemas/ManifestField"}},
+          "installable": {"type": "boolean"},
+          "control_panel": {"type": "boolean"},
+          "retry_safe": {"type": "boolean"}
+        },
+        "required": ["id", "name", "description", "category", "version", "license", "source", "access", "status", "min_vcpus", "min_memory_mib", "min_disk_gib", "ports", "oses", "fields", "installable", "control_panel", "retry_safe"]
+      },
+      "ApplicationCatalog": {
+        "type": "object",
+        "properties": {
+          "items": {"type": "array", "items": {"$ref": "#/components/schemas/ApplicationManifest"}},
+          "can_install": {"type": "boolean"},
+          "reason": {"type": ["string", "null"]}
+        },
+        "required": ["items", "can_install", "reason"]
+      },
+      "Installation": {
+        "type": "object",
+        "properties": {
+          "id": {"type": "string", "format": "uuid"},
+          "application_id": {"type": "string"},
+          "status": {"type": "string"},
+          "progress_percent": {"type": "integer", "minimum": 0, "maximum": 100},
+          "logs": {"type": "array", "items": {"type": "string"}},
+          "created_at": {"type": "integer", "minimum": 0},
+          "updated_at": {"type": "integer", "minimum": 0},
+          "retry_safe": {"type": "boolean"},
+          "access": {"type": ["string", "null"]}
+        },
+        "required": ["id", "application_id", "status", "progress_percent", "logs", "created_at", "updated_at", "retry_safe", "access"]
+      },
+      "InstallationList": {
+        "type": "object",
+        "properties": {
+          "items": {"type": "array", "items": {"$ref": "#/components/schemas/Installation"}},
+          "can_install": {"type": "boolean"},
+          "reason": {"type": ["string", "null"]},
+          "os_id": {"type": ["string", "null"]}
+        },
+        "required": ["items", "can_install", "reason", "os_id"]
+      },
+      "InstallationAccepted": {
+        "type": "object",
+        "properties": {"installation": {"$ref": "#/components/schemas/Installation"}},
+        "required": ["installation"]
+      },
+      "CreateApplication": {
+        "type": "object",
+        "properties": {
+          "application_id": {"type": "string"},
+          "confirm": {"type": "boolean", "const": true},
+          "timeout_seconds": {"type": "integer", "minimum": 120, "default": 900, "maximum": 3600},
+          "options": {
+            "type": "object",
+            "additionalProperties": {"type": "string"},
+            "description": "Only enumerated values from the selected manifest. No secrets."
+          }
+        },
+        "description": "Administrator session only. Requires vms:read, vms:edit and vms:reinstall and a compatible running Linux guest with QEMU Guest Agent.",
+        "required": ["application_id", "confirm"],
+        "additionalProperties": false
+      },
+      "InstallApplication": {
+        "type": "object",
+        "properties": {
+          "application_id": {"type": "string"},
+          "confirm": {"type": "boolean", "const": true},
+          "timeout_seconds": {"type": "integer", "minimum": 120, "default": 900, "maximum": 3600},
+          "options": {
+            "type": "object",
+            "additionalProperties": {"type": "string"},
+            "description": "Only enumerated values from the selected manifest. No secrets."
+          },
+          "retry_of": {"type": "string", "format": "uuid"}
+        },
+        "description": "To retry, use the original application_id and retry_of installation UUID, omit options and confirm again. Only retry_safe attempts qualify.",
+        "required": ["application_id", "confirm"],
+        "additionalProperties": false
+      },
+      "ProvisioningPlan": {
+        "type": "object",
+        "properties": {
+          "platform": {"type": "string", "enum": ["linux", "windows"]},
+          "script": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Up to 64 KiB, no NUL. Bash on Linux or PowerShell on Windows."
+          },
+          "variables": {
+            "type": "object",
+            "maxProperties": 32,
+            "propertyNames": {"pattern": "^[A-Z][A-Z0-9_]{0,31}$"},
+            "additionalProperties": {"type": "string", "maxLength": 4096}
+          },
+          "timeout_seconds": {"type": "integer", "minimum": 30, "default": 600, "maximum": 7200},
+          "locale": {"type": ["string", "null"]},
+          "timezone": {"type": ["string", "null"]},
+          "packages": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9+._-]{0,95}$"}, "maxItems": 64},
+          "upgrade": {"type": "boolean", "default": false},
+          "users": {
+            "type": "array",
+            "items": {"type": "string", "pattern": "^[a-z_][a-z0-9_-]{0,30}$"},
+            "uniqueItems": true,
+            "maxItems": 16
+          },
+          "user_data": {
+            "type": "object",
+            "properties": {
+              "apt": {"type": "object"},
+              "yum_repos": {"type": "object"},
+              "snap": {"type": "object"},
+              "ca_certs": {"type": "object"},
+              "growpart": {"type": "object"},
+              "ssh_import_id": {"type": "array", "items": {"type": "string"}},
+              "resize_rootfs": {"type": "boolean"}
+            },
+            "description": "Linux cloud-config extensions. At most 32 KiB serialized.",
+            "additionalProperties": false
+          }
+        },
+        "description": "Admin session with vms:create. Requires a compatible cloud image and a script or at least one Linux setting. Windows supports scripts, variables and timeout only.",
+        "required": ["platform"],
+        "additionalProperties": false
+      },
+      "TemplateIndex": {
+        "type": "object",
+        "properties": {
+          "templates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {"type": "string", "format": "uuid"},
+                "name": {"type": "string"},
+                "platform": {"type": "string", "enum": ["linux", "windows"]}
+              },
+              "required": ["id", "name", "platform"]
+            }
+          }
+        },
+        "required": ["templates"]
+      },
+      "ProvisioningTemplate": {
+        "type": "object",
+        "properties": {
+          "name": {"type": "string", "pattern": "^[A-Za-z0-9_. -]{1,64}$"},
+          "plan": {"$ref": "#/components/schemas/ProvisioningPlan"}
+        },
+        "required": ["name", "plan"],
+        "additionalProperties": false
+      },
+      "SavedTemplate": {"type": "object", "properties": {"id": {"type": "string", "format": "uuid"}}, "required": ["id"]},
+      "DeletedTemplate": {"type": "object", "properties": {"deleted": {"type": "boolean"}}, "required": ["deleted"]},
+      "ProvisioningReport": {
+        "type": "object",
+        "properties": {
+          "status": {"type": "string"},
+          "platform": {"type": ["string", "null"]},
+          "retryable": {"type": "boolean"},
+          "has_script": {"type": "boolean"},
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {"at": {"type": "integer", "minimum": 0}, "status": {"type": "string"}},
+              "required": ["at", "status"]
+            },
+            "maxItems": 50
+          }
+        },
+        "required": ["status", "platform", "retryable", "has_script", "events"]
+      },
+      "ProvisioningProbe": {"type": "object", "properties": {}, "additionalProperties": false},
+      "ProvisioningRetry": {
+        "type": "object",
+        "properties": {"confirm": {"type": "boolean", "const": true}},
+        "required": ["confirm"],
+        "additionalProperties": false
+      },
       "VmCreate": {
         "type": "object",
         "description": "When iso_id selects a manual installer, password must be omitted or null; no password is generated or stored. Other image modes and a blank disk generate a stored provisioning password when password is omitted, null, or blank after trimming. The selected catalog image is authoritative for os_family. When root_username is omitted, the server defaults it to Administrator for Windows images and root otherwise.",
@@ -2794,13 +3898,13 @@
           "memory_mib": { "type": "integer", "minimum": 256, "maximum": 16777216 },
           "disk_gib": { "type": "integer", "minimum": 1, "maximum": 1048576 },
           "disk_format": { "type": "string", "default": "qcow2" },
-          "firmware": { "type": "string", "default": "bios", "description": "uefi selects UEFI; other values currently provision BIOS and are stored verbatim." },
-          "machine_type": { "type": ["string", "null"] },
+          "firmware": { "type": "string", "enum": ["auto", "bios", "uefi"], "default": "auto", "description": "Automatic selection follows the image firmware requirement." },
+          "machine_type": { "type": ["string", "null"], "enum": ["q35", "i440fx", null], "default": "q35" },
           "bridge": { "type": ["string", "null"], "maxLength": 15 },
           "tap_name": { "type": ["string", "null"] },
           "mac_address": { "type": ["string", "null"] },
           "network_limit_mbps": { "type": ["integer", "null"], "minimum": 1 },
-          "traffic_limit_bytes": { "type": ["integer", "null"], "format": "int64", "minimum": 0, "description": "Zero/null is unlimited; exceeding a positive allowance disables the VM network." },
+          "traffic_limit_bytes": { "type": ["integer", "null"], "format": "int64", "minimum": 0, "description": "Omit to inherit the node default. Explicit zero or null requests unlimited traffic and requires node approval." },
           "ip_addresses": { "type": "array", "items": { "type": "string", "description": "IP record UUID or literal address." } },
           "ip_address_ids": { "type": "array", "deprecated": true, "items": { "type": "string" }, "description": "Compatibility alias for ip_addresses." },
           "dns_servers": { "type": "array", "uniqueItems": true, "maxItems": 8, "items": { "type": "string", "format": "ip" } },
@@ -2811,6 +3915,10 @@
           "install_guest_tools": { "type": "boolean", "default": false, "description": "Opt-in. Requires a compatible automated image and an available OS artifact. Windows additionally requires image metadata guest_tools_provisioner=cloudbase-init-nocloud and virtio_serial_driver=installed_signed for a provider-supplied signed driver; Vexa does not bundle the driver." },
           "timezone": { "type": ["string", "null"] },
           "start": { "type": "boolean", "default": true },
+          "hardware": {"$ref": "#/components/schemas/HardwareOptions"},
+          "interfaces": {"$ref": "#/components/schemas/NetworkOptions"},
+          "provisioning": {"$ref": "#/components/schemas/ProvisioningPlan"},
+          "application": {"$ref": "#/components/schemas/CreateApplication"},
           "metadata": { "description": "Opaque JSON metadata; defaults to null when omitted." }
         },
         "additionalProperties": false
@@ -2824,7 +3932,7 @@
           "memory_mib": { "type": "integer", "minimum": 256, "maximum": 16777216 },
           "disk_gib": { "type": "integer", "minimum": 1, "maximum": 1048576, "description": "May increase but never shrink capacity." },
           "network_limit_mbps": { "type": ["integer", "null"], "minimum": 1, "description": "A positive value queues a resize. null is treated as an omitted field and does not clear the existing limit." },
-          "traffic_limit_bytes": { "type": ["integer", "null"], "format": "int64", "minimum": 0, "description": "Zero means unlimited; exceeding a positive value disables the VM network. null is treated as an omitted field and does not clear the existing value." },
+          "traffic_limit_bytes": { "type": ["integer", "null"], "format": "int64", "minimum": 0, "description": "Omit to preserve the existing allowance. Zero or null requests unlimited traffic. Changes require vms:traffic:write and preserve usage." },
           "autostart": { "type": "boolean" },
           "timezone": { "type": ["string", "null"], "description": "null is treated as an omitted field and does not clear the existing value." },
           "metadata": { "description": "Opaque JSON metadata." }
@@ -3527,7 +4635,7 @@
           "default_bridge": { "type": "string", "minLength": 1, "maxLength": 15, "pattern": "^[A-Za-z0-9_.-]+$", "description": "Default for later VM provisioning; does not create or reconfigure a host bridge." },
           "default_port_limit_mbps": { "type": "integer", "minimum": 1, "maximum": 100000 },
           "default_traffic_quota_bytes": { "type": ["integer", "null"], "format": "int64", "minimum": 0, "description": "Default enforced allowance for new VMs. Must be positive unless the main administrator enables unlimited traffic." },
-          "allow_unlimited_traffic": { "type": "boolean", "description": "Main-administrator-controlled node policy. False by default; when false, zero/null VM quotas are replaced by the positive node default." },
+          "allow_unlimited_traffic": { "type": "boolean", "description": "Only a signed-in super administrator can approve new unlimited allowances. Disabled by default. Changing this setting leaves existing VM allowances and usage intact." },
           "dns_servers": { "type": "array", "maxItems": 32, "items": { "type": "string", "format": "ip" } }
         },
         "additionalProperties": false
