@@ -25,6 +25,36 @@ const PANEL: Manifest = Manifest {
 
 pub(super) const ENTRIES: &[Manifest] = &[
     Manifest {
+        id: "imonitor",
+        name: "iMonitor",
+        category: "Monitoring",
+        description: "Monitor service availability and guest resources from a private English or Persian dashboard.",
+        version: "2.2.0",
+        license: "Source-Available Use License 1.0 · Free personal and commercial use",
+        source: "https://github.com/iranmonitor/imonitor/blob/v2.2.0/docs/installer-upgrade.md",
+        access: "Forward guest 127.0.0.1:6060 over SSH. Sign in at /admin/login as admin with /opt/imonitor/initial-password, rotate the password and remove the file.",
+        status: "Preview · New installation only. The official installer sets up a privileged guest service and network utilities. Use a dedicated VM.",
+        ports: &["6060/tcp (loopback)"],
+        installable: true,
+        ..PANEL
+    },
+    Manifest {
+        id: "cgpanel",
+        name: "CGPanel",
+        description: "Host websites, APIs, bots and databases in isolated tenant workspaces.",
+        version: "0.8.0 development alpha",
+        license: "AGPL-3.0",
+        source: "https://github.com/ItzGlace/CGPanel/blob/v0.8.0/docs/INSTALLATION.md",
+        access: "Use HTTPS on 2083. Verify the certificate and read the initial administrator credentials privately in /root/cgpanel-initial-admin.txt.",
+        status: "Manual setup on a dedicated Ubuntu 24.04 amd64 test VM with cgroups v2. Confirm the public IPv4 address, SSH access and firewall replacement before setup.",
+        min_vcpus: 0,
+        min_memory_mib: 0,
+        min_disk_gib: 0,
+        ports: &["2083/tcp", "22/tcp", "80/tcp", "443/tcp", "53/tcp+udp"],
+        oses: &["ubuntu"],
+        ..PANEL
+    },
+    Manifest {
         id: "cpanel",
         name: "cPanel & WHM",
         description: "Manage hosting accounts, domains, email and reseller access.",
@@ -140,7 +170,11 @@ pub(super) const ENTRIES: &[Manifest] = &[
 ];
 
 pub(super) fn script(id: &str) -> Option<&'static str> {
-    (id == "webmin").then_some(include_str!("webmin.sh"))
+    match id {
+        "webmin" => Some(include_str!("webmin.sh")),
+        "imonitor" => Some(include_str!("imonitor.sh")),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -153,6 +187,24 @@ mod tests {
             assert!(entry.control_panel && !entry.retry_safe, "{}", entry.id);
             assert_eq!(script(entry.id).is_some(), entry.installable);
         }
+    }
+
+    #[test]
+    fn imonitor_verifies_release_before_setup_and_cgpanel_requires_operator_review() {
+        let body = script("imonitor").unwrap();
+        let setup = body.find("/bin/bash ./install.sh").unwrap();
+        let before = &body[..setup];
+        assert!(before.contains("/releases/download/v2.2.0"));
+        assert!(before.contains("2ec1fb17bdafb0e5e683df38ceb7be9ddd4bebd5fb0b33ead8df254144d346d9"));
+        assert!(before.contains("sha256sum --check --strict sha256sums.txt"));
+        assert!(before.contains("IMONITOR_LOCAL_RELEASE_DIR="));
+        assert!(before.contains("IMONITOR_MANIFEST_SHA256="));
+        assert!(body[setup..].contains("127.0.0.1:6060/admin/login"));
+        assert!(body[setup..].contains("systemctl is-active"));
+        let cg = ENTRIES.iter().find(|item| item.id == "cgpanel").unwrap();
+        assert!(!cg.installable && cg.control_panel);
+        assert_eq!(cg.oses, &["ubuntu"]);
+        assert!(include_str!("panel-check.sh").contains("/etc/cgpanel"));
     }
 
     #[test]

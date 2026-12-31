@@ -1,6 +1,6 @@
 {
   "name": "vexa-vm-web",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "scripts": {
     "build:css": "tailwindcss -i ./assets/css/input.css -o ./static/css/app.css --minify",

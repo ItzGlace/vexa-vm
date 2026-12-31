@@ -61,7 +61,7 @@ try {
 
   async function load(path) {
     await page.goto(`http://panel.test${path}`);
-    for (const name of ["app", "applications"]) await page.addScriptTag({ path: `static/js/${name}.js` });
+    for (const name of ["app", "applications"]) await page.addScriptTag({ url: `/static/js/${name}.js?v=test` });
   }
   const row = page.locator('[data-app-id="nginx"]');
   const consent = page.locator("[data-consent]");
@@ -139,6 +139,33 @@ try {
   await assert.rejects(page.evaluate(() => window.VexaApplications.creationPayload()), /QEMU Guest Agent/);
   await page.locator("[data-remove]").click();
   assert.deepEqual(await page.evaluate(() => window.VexaApplications.creationPayload()), {});
+
+  // Visit every catalog page. A missing SVG symbol can have a sized outer
+  // <svg> even when the <use> paints nothing, so check the actual artwork.
+  const brands = [
+    "3x-ui", "aapanel", "apache", "cgpanel", "cloudpanel", "coolify", "cpanel", "cyberpanel",
+    "directadmin", "docker", "docker-compose", "gitea", "gitlab", "grafana", "haproxy",
+    "hestiacp", "imonitor", "mariadb", "mysql", "nextcloud", "nginx", "php", "portainer",
+    "postgresql", "prometheus", "pterodactyl", "redis", "uptime-kuma", "webmin", "wordpress",
+  ];
+  catalog.items = brands.map(id => ({ ...app, name: id, id }));
+  await load("/applications");
+  await page.locator("[data-app-id]").first().waitFor();
+  const seen = [];
+  while (true) {
+    await page.waitForFunction(() => [...document.querySelectorAll("[data-app-id]")].every(row => {
+      const key = row.dataset.appId.replaceAll("-", "");
+      const png = row.querySelector(".market-icon img");
+      if (png) return png.getAttribute("src") === `/static/images/apps/${key}.png?v=test` && png.naturalWidth > 0;
+      const mark = row.querySelector(".market-icon use");
+      return mark?.getAttribute("href") === `/static/images/applications.svg?v=test#${key}`
+        && mark.getBBox().width > 0 && mark.getBBox().height > 0;
+    }));
+    seen.push(...await page.locator("[data-app-id]").evaluateAll(rows => rows.map(row => row.dataset.appId)));
+    if (await page.locator("[data-next]").isDisabled()) break;
+    await page.locator("[data-next]").click();
+  }
+  assert.deepEqual(seen.sort(), brands.sort());
   assert.deepEqual(errors, []);
   console.log("Application discovery, compatibility, consent, CSRF, progress, retry and creation passed.");
 } finally {

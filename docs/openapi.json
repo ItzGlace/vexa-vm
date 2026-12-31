@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Vexa VM API",
-    "x-product-version": "0.3.0",
+    "x-product-version": "0.3.1",
     "version": "1.0.0",
     "summary": "Single-node KVM administration and customer self-service API",
     "description": "Administrator automation uses /api/v1 with a scoped bearer API key or administrator session. Customer self-service uses /api/public with a VM-scoped status session. Long-running KVM operations return durable jobs."

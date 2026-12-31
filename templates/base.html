@@ -8,8 +8,8 @@
   <meta name="referrer" content="same-origin">
   <meta name="csrf-token" content="">
   <title>{% block title %}Control panel{% endblock title %} · Vexa VM</title>
-  <link rel="icon" type="image/svg+xml" href="/static/images/favicon.svg">
-  <link rel="apple-touch-icon" href="/static/images/apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="/static/images/favicon.svg?v={{ asset_version }}">
+  <link rel="apple-touch-icon" href="/static/images/apple-touch-icon.png?v={{ asset_version }}">
   <script src="/static/js/shell.js?v={{ asset_version }}"></script>
   <link rel="stylesheet" href="/static/css/app.css?v={{ asset_version }}">
   {% block head %}{% endblock head %}
@@ -22,8 +22,8 @@
     <aside id="sidebar" class="fixed inset-y-0 left-0 z-50 flex -translate-x-full flex-col lg:sticky lg:top-0 lg:translate-x-0" aria-label="Primary navigation">
       <div class="rail-head">
         <a href="/overall" aria-label="Vexa VM dashboard">
-          <img src="/static/images/wordmark-dark.svg" alt="Vexa VM" width="144" height="32" class="rail-wordmark">
-          <img src="/static/images/mark.svg" alt="" width="30" height="30" class="rail-mark">
+          <img src="/static/images/wordmark-dark.svg?v={{ asset_version }}" alt="Vexa VM" width="144" height="32" class="rail-wordmark">
+          <img src="/static/images/mark.svg?v={{ asset_version }}" alt="" width="30" height="30" class="rail-mark">
         </a>
         <button type="button" class="icon-button lg:hidden" data-close-sidebar aria-label="Close navigation">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>

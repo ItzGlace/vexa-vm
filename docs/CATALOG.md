@@ -40,7 +40,7 @@ The amd64 packages were checked in the official Debian bookworm and trixie and U
 
 - [Portainer CE, Gitea and Uptime Kuma](CATALOG-CONTAINERS.md) use pinned images. Coolify and Pterodactyl link to manual configuration.
 - [WordPress, Nextcloud, GitLab CE, Grafana OSS and Prometheus](CATALOG-WEBAPPS.md) use pinned images. Read the service-specific setup and credential handoff instructions.
-- [Hosting and administration panels](CATALOG-PANELS.md) include a pinned Webmin package. cPanel & WHM, CyberPanel, CloudPanel, HestiaCP, DirectAdmin, aaPanel and 3X-UI require manual review. Vexa does not accept license keys or run a mutable vendor bootstrap. CGPanel is omitted pending identification of the official project.
+- [Hosting, administration and monitoring panels](CATALOG-PANELS.md) include a pinned Webmin package and an iMonitor 2.2.0 preview with a verified installer and release manifest. CGPanel, cPanel & WHM, CyberPanel, CloudPanel, HestiaCP, DirectAdmin, aaPanel and 3X-UI require manual review. Vexa does not accept license keys or run a mutable vendor bootstrap.
 
 Vexa blocks competing panel jobs using its installation history and checks for common panel files and container images inside the guest. Manually installed products in custom directories or renamed images can escape detection. Keep panel guests dedicated.
 

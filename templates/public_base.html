@@ -8,8 +8,8 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Cache-Control" content="no-store">
   <title>{% block title %}Vexa VM{% endblock title %}</title>
-  <link rel="icon" type="image/svg+xml" href="/static/images/favicon.svg">
-  <link rel="apple-touch-icon" href="/static/images/apple-touch-icon.png">
+  <link rel="icon" type="image/svg+xml" href="/static/images/favicon.svg?v={{ asset_version }}">
+  <link rel="apple-touch-icon" href="/static/images/apple-touch-icon.png?v={{ asset_version }}">
   <script src="/static/js/shell.js?v={{ asset_version }}"></script>
   <link rel="stylesheet" href="/static/css/app.css?v={{ asset_version }}">
   {% block head %}{% endblock head %}
@@ -19,7 +19,7 @@
   {% block body %}
   <header class="public-bar">
     <div class="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 sm:px-6">
-      <a href="/" class="mr-auto"><img src="/static/images/wordmark-dark.svg" alt="Vexa VM" width="130" height="29"></a>
+      <a href="/" class="mr-auto"><img src="/static/images/wordmark-dark.svg?v={{ asset_version }}" alt="Vexa VM" width="130" height="29"></a>
       <div id="public-session-state" class="hidden items-center gap-2 text-xs">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 15v2"/></svg>
         <span>Server session</span>

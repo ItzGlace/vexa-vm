@@ -45,6 +45,7 @@ try {
       const request = route.request();
       const {pathname} = new URL(request.url());
       if (pathname === "/vms/create") return route.fulfill({contentType:"text/html",body:wizard});
+      if (/^\/static\/images\/os\/[a-z]+\.svg$/.test(pathname)) return route.fulfill({path:pathname.slice(1)});
       if (/^\/static\/(js|css)\/[a-z.-]+$/.test(pathname)) return route.fulfill({path:pathname.slice(1)});
       if (request.method() === "POST") {
         requests.push({body:request.postDataJSON(), csrf:request.headers()["x-csrf-token"], pathname});
@@ -65,6 +66,10 @@ try {
     await page.click('[data-go-step="6"]');
     assert.equal(await page.getAttribute("#vm-create-form","data-step"),"5","must not bypass guest validation");
     await go(2);
+    assert.deepEqual(await page.locator(".builder-image img").evaluateAll(async logos => {
+      await Promise.all(logos.map(logo => logo.decode()));
+      return logos.map(logo => logo.dataset.osLogo);
+    }), ["debian", "windows"]);
     await page.fill("#image-search", "Windows");
     assert.equal(await page.inputValue("input[name=image_id]:checked"),"debian", "filter never switches the image");
     assert.equal(await page.locator(".builder-image:visible").count(),1);

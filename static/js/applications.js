@@ -17,7 +17,16 @@
   const resources = (vcpus, ram, disk) => `${vcpus || "—"} vCPU · ${ram || "—"} MiB RAM · ${disk || "—"} GiB disk`;
   const errorText = error => error.message + (error.requestId ? ` · Request ${error.requestId}` : "");
   const errorNotice = error => `<div class="market-notice" role="alert">${esc(errorText(error))} <button type="button" class="market-text-action" data-reload>Try again</button></div>`;
-  const logos = new Set(["gitea", "php", "webmin", "pterodactyl", "uptimekuma"]);
+  // Resolve only bundled assets. Never form a URL from an unknown manifest id.
+  const logos = new Set([
+    "apache", "cloudpanel", "coolify", "cpanel", "cyberpanel", "directadmin", "docker",
+    "gitea", "gitlab", "grafana", "haproxy", "hestiacp", "mariadb", "mysql", "nextcloud",
+    "nginx", "php", "portainer", "postgresql", "prometheus", "pterodactyl", "redis",
+    "uptimekuma", "webmin", "wordpress",
+  ]);
+  const rasterLogos = new Set(["3xui", "aapanel", "cgpanel", "dockercompose", "imonitor"]);
+  const logoVersion = new URL(document.currentScript?.src || location.href).searchParams.get("v");
+  const revision = logoVersion ? "?v=" + encodeURIComponent(logoVersion) : "";
   const dockerRecipes = new Set(["docker", "docker-compose", "portainer", "uptime-kuma", "gitea", "wordpress", "nextcloud", "gitlab", "grafana", "prometheus"]);
   const symbols = new Map([
     ["Control panels", "M3 4h18v16H3zM3 9h18M9 9v11"],
@@ -29,9 +38,14 @@
   ]);
   function appIcon(app) {
     const key = app.id.replaceAll("-", "");
-    const glyph = logos.has(key)
-      ? `<svg viewBox="0 0 24 24"><use href="/static/images/applications.svg#${key}"/></svg>`
-      : icon(symbols.get(app.category) || "M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5m-9 5v10");
+    let glyph;
+    if (rasterLogos.has(key)) {
+      glyph = `<img src="/static/images/apps/${key}.png${revision}" alt="" width="24" height="24">`;
+    } else if (logos.has(key)) {
+      glyph = `<svg viewBox="0 0 24 24"><use href="/static/images/applications.svg${revision}#${key}"/></svg>`;
+    } else {
+      glyph = icon(symbols.get(app.category) || "M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5m-9 5v10");
+    }
     return `<span class="market-icon" aria-hidden="true">${glyph}</span>`;
   }
 

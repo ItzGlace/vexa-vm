@@ -1,6 +1,6 @@
 # Admin MCP service
 
-Vexa VM 0.3.0 ships `docs/mcp/vexa_mcp.py`, a Python 3.10+ MCP server using stdio. Run it on the
+Vexa VM 0.3.1 ships `docs/mcp/vexa_mcp.py`, a Python 3.10+ MCP server using stdio. Run it on the
 administrator's trusted workstation or an isolated support runner. It connects to the existing Vexa
 HTTPS API; it does not open another public port or expose an unauthenticated remote MCP listener.
 The script is included under `docs/mcp` in release archives and Debian installations.
@@ -23,7 +23,7 @@ Authenticated setup/download endpoints require `settings:read`: `GET /api/v1/mcp
 `GET /api/v1/mcp/client`, and `GET /api/v1/mcp/documentation`. They return no credentials and use
 no-store caching. Key creation still uses the existing API-key permission and confirmation form.
 
-If setup remains at “Loading setup details…” on 0.2.1, hard-refresh the browser and upgrade to 0.3.0.
+If setup remains at “Loading setup details…” on 0.2.1, hard-refresh the browser and upgrade to 0.3.1.
 That release loads MCP independently of other Settings probes, gives setup reads a ten-second timeout,
 and offers **Retry setup**. **Open API keys** provides a direct fallback. A permission error means the
 account needs `api_keys:write`; retrying does not grant permissions. The key form rechecks current
@@ -94,10 +94,10 @@ operations. The API itself enforces normal authentication, RBAC, source-IP restr
 validation, and audit logging. Use [API.md](API.md) and `openapi.json` for paths and body schemas.
 This bridge does not expose administrator/API-key creation or login endpoints.
 
-### Planning a VM with the 0.3.0 bridge
+### Planning a VM with the 0.3.1 bridge
 
 Download the updated Python file and restart your MCP client after upgrading the node. Verify that
-the server reports `0.3.0`. The three new tools are read-only. Call `host_hardware` and
+the server reports `0.3.1`. The three inventory tools are read-only. Call `host_hardware` and
 `application_catalog` with `{}`. Check network options using `admin_request` with
 `{"method":"GET","path":"/api/v1/network/interface-options"}` and `network:read`. For an
 existing guest, call `vm_interfaces` with its inventory UUID in `vm_id`. A null metric means

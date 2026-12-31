@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 16 16" role="img" aria-label="Vexa VM">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-label="Vexa VM">
   <title>Vexa VM</title>
-  <style>@media (prefers-color-scheme: dark) { #p { fill: #83acff } #cursor { fill: #4edaca } }</style>
-  <path id="p" d="M1 3 3 1H9.5A5.5 5.5 0 0 1 14.5 8.8L11.75 7.2A2.5 2.5 0 0 0 9.5 4H4V8H5V11H4V13L1 15Z" fill="#255adb"/>
-  <path id="cursor" d="M6 5 15 10 11 11 13 14.5 11 15.5 9 12 6 15Z" fill="#0f7169"/>
+  <style>@media (prefers-color-scheme: dark) { path:first-of-type { fill: #83acff } path:last-of-type { fill: #4edaca } }</style>
+  <path d="M0 5H7L15.5 23 21 11H28L19 30H12Z" fill="#255adb"/>
+  <path d="M11 2H32V9H28V6H11ZM28 14H32V26H23L24.8 22H28Z" fill="#008272"/>
 </svg>

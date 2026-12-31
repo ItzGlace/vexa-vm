@@ -1080,6 +1080,48 @@
     return image.name || image.display_name || image.slug || image.filename || "Unnamed image";
   }
 
+  // Use only local, known assets. A generic family like "linux" can still
+  // have a more specific distribution in the image name or filename.
+  const imageBrands = [
+    ["mikrotik", /\b(?:mikro ?tik|router ?os|chr)\b/],
+    ["windows", /\b(?:windows(?:server)?|win(?:srv|server|pe)?|virtio ?win|w ?(?:10|11|2k ?\d+))\b/],
+    ["ubuntu", /\bubuntu(?:server|desktop)?\b/],
+    ["debian", /\bdebian\b/],
+    ["almalinux", /\balma(?: ?linux)?\b/],
+    ["rockylinux", /\brocky(?: ?linux)?\b/],
+    ["centos", /\bcent ?os(?:stream)?\b/],
+    ["fedora", /\bfedora\b/],
+    ["redhat", /\b(?:rhel|red ?hat)\b/],
+    ["opensuse", /\bopen ?suse\b/],
+    ["suse", /\b(?:suse|sles)\b/],
+    ["alpinelinux", /\balpine(?: ?linux)?\b/],
+    ["archlinux", /\barch(?: ?linux)?\b/],
+    ["kalilinux", /\bkali(?: ?linux)?\b/],
+    ["linuxmint", /\blinux ?mint\b/],
+    ["nixos", /\bnix ?os\b/],
+    ["freebsd", /\bfree ?bsd\b/],
+    ["openbsd", /\bopen ?bsd\b/],
+    ["openwrt", /\bopen ?wrt\b/],
+    ["pfsense", /\bpf ?sense\b/],
+    ["opnsense", /\bopn ?sense\b/],
+    ["truenas", /\btrue ?nas\b/],
+    ["proxmox", /\bproxmox\b/],
+  ];
+
+  function imageLogo(image) {
+    const file = String(image.filename || image.local_path || image.path || "").split(/[/\\]/).pop();
+    const remoteFile = String(image.source_url || "").split(/[?#]/)[0].split("/").pop();
+    let brand = "disc";
+    for (const value of [image.os_family, image.name, image.slug, file, remoteFile]) {
+      if (!value) continue;
+      const text = String(value).toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/([a-z])(?=\d)/g, "$1 ");
+      const match = imageBrands.find(([, pattern]) => pattern.test(text));
+      if (match) { brand = match[0]; break; }
+      if (/\blinux\b/.test(text)) brand = "linux";
+    }
+    return `<img src="/static/images/os/${brand}.svg" data-os-logo="${brand}" width="28" height="28" alt="" class="shrink-0 rounded bg-white p-1">`;
+  }
+
   function imageMode(image) {
     return String(image.provisioning_mode || image.install_mode || (image.supports_cloud_init ? "cloud-init" : "manual")).replaceAll("_", "-");
   }
@@ -1166,6 +1208,7 @@
       const info = [image.version, image.architecture].filter(Boolean).join(" · ");
       const detail = [imageMode(image), tools.supported && tools.artifact_available ? "Guest Tools ready" : ""].filter(Boolean).join(" · ");
       return `<label class="builder-image"><input type="radio" name="image_id" value="${escapeHtml(image.id)}" ${ready && String(image.id) === String(initial) ? "checked" : ""} ${ready ? "" : "disabled"}>
+        ${imageLogo(image)}
         <span><strong>${escapeHtml(imageLabel(image))}</strong><small class="builder-hint">${escapeHtml(info)}</small></span>
         <span class="builder-hint">${ready ? escapeHtml(detail) : "Unavailable"}</span></label>`;
     }).join("");
@@ -3430,7 +3473,7 @@
     $("[data-error-back]")?.addEventListener("click", () => history.back());
   }
 
-  if (typeof window !== "undefined") window.VexaPanel = Object.freeze({ api, escapeHtml, dateTime, confirmAction, toast });
+  if (typeof window !== "undefined") window.VexaPanel = Object.freeze({ api, escapeHtml, dateTime, confirmAction, toast, imageLogo });
 
   const initializers = {
     login: initLogin,

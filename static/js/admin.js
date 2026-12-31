@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const { api, escapeHtml: esc, dateTime } = window.VexaPanel;
+  const { api, escapeHtml: esc, dateTime, imageLogo } = window.VexaPanel;
   const byId = id => document.getElementById(id);
   const cellDate = time => `<td data-sort-value="${esc(time ?? "")}">${esc(dateTime(time))}</td>`;
   const table = (name, headings, rows) => `<table class="data-table" aria-label="${name}">
@@ -27,8 +27,9 @@
         image.status === "ready" ? '<span class="badge text-emerald-200">Ready</span>' : statusBadge(image.status);
       const progress = downloading ? `<progress aria-label="Download progress" max="100" ${Number.isFinite(image.progress) ? `value="${image.progress}"` : ""}></progress><span>${esc(image.status_message || "Downloading")}</span>` : "";
       return `<tr>
-        <td data-sort-value="${esc(image.name)}"><strong>${esc(image.name)}</strong>
-          <p class="text-xs text-slate-500">${esc([image.version || image.slug, image.architecture].filter(Boolean).join(" · "))}</p></td>
+        <td data-sort-value="${esc(image.name)}"><div class="flex items-center gap-2">${imageLogo(image)}
+          <div class="min-w-0"><strong>${esc(image.name)}</strong>
+          <p class="text-xs text-slate-500">${esc([image.version || image.slug, image.architecture].filter(Boolean).join(" · "))}</p></div></div></td>
         <td>${state}${progress}</td>
         <td data-sort-value="${esc(image.mode)}"><details><summary>${esc(image.mode)}</summary><dl class="media-facts">${details}</dl></details></td>
         <td data-sort-value="${esc(image.sizeBytes || "")}">${image.sizeBytes ? bytes(image.sizeBytes) : "—"}</td>

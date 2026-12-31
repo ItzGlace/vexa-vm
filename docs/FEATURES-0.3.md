@@ -1,4 +1,4 @@
-# Vexa VM 0.3.0 feature checklist
+# Vexa VM 0.3.1 feature checklist
 
 This release manages one KVM node. A checked item means the code and controls
 are present. See the prerequisites before enabling a feature on real guests.
@@ -44,12 +44,12 @@ are present. See the prerequisites before enabling a feature on real guests.
   variables, timeouts, redacted progress and confirmed script retry.
   Linux accepts the documented cloud-config subset. Windows PowerShell needs
   a compatible cloud image. Generic installer ISOs cannot consume these plans.
-- [x] [Application catalog](CATALOG.md) with 19 preview recipes. Administrator
+- [x] [Application catalog](CATALOG.md) with 20 preview recipes. Administrator
   approval, a compatible OS and QEMU Guest Agent are required. Verify results in
   a disposable guest before deployment.
-- [ ] Nine vendor-guided entries require manual setup. These are 3X-UI,
+- [ ] Ten vendor-guided entries require manual setup. These are 3X-UI,
   cPanel & WHM, CyberPanel, CloudPanel, HestiaCP, DirectAdmin, aaPanel,
-  Pterodactyl and Coolify. CGPanel awaits an unambiguous official project URL.
+  Pterodactyl, Coolify and CGPanel.
 
 ## Site acceptance
 

@@ -3,7 +3,8 @@
 # traces of software installed outside Vexa before changing the guest.
 for marker in /etc/webmin /usr/share/webmin /usr/local/cpanel /usr/local/directadmin \
     /usr/local/CyberCP /usr/local/hestia /www/server/panel /home/clp /etc/x-ui \
-    /usr/local/x-ui /root/vexa-portainer /data/coolify /var/www/pterodactyl; do
+    /usr/local/x-ui /root/vexa-portainer /data/coolify /var/www/pterodactyl \
+    /etc/cgpanel /var/lib/cgpanel /opt/imonitor /usr/local/bin/imonitor; do
     if [ -e "$marker" ] || [ -L "$marker" ]; then exit 66; fi
 done
 if command -v docker >/dev/null; then

@@ -1,6 +1,6 @@
-# Upgrade to Vexa VM 0.3.0
+# Upgrade to Vexa VM 0.3.1
 
-For an existing 0.2.2 node, use the same installation method that owns the service.
+For an existing 0.2.2 or 0.3.0 node, use the same installation method that owns the service.
 The bootstrap installer is for fresh hosts. The panel restarts and any open console
 session may disconnect. Keep independent node access available.
 
@@ -44,7 +44,7 @@ Abort if APT reports a signature error or proposes unexpected removals.
 dpkg-query -W vexa-vm
 sudo apt-get update
 apt-cache policy vexa-vm
-sudo apt-get install --only-upgrade vexa-vm=0.3.0
+sudo apt-get install --only-upgrade vexa-vm=0.3.1
 ```
 
 For a manually installed Debian package without the repository, download and verify
@@ -58,7 +58,7 @@ for disaster recovery.
 
 Sign in as a super administrator. In **Settings → Updates**, choose **Check signed
 release**. Verify the signer against the independently pinned key, check that the
-target is 0.3.0, select **Vexa VM**, review the impact, acknowledge maintenance and
+target is 0.3.1, select **Vexa VM**, review the impact, acknowledge maintenance and
 choose **Approve selected update**. Confirm the executor reports success.
 Do not run `install.sh` again or copy a standalone binary over the service.
 

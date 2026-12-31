@@ -6,6 +6,26 @@ custom installation. Never combine hosting panels in the same operating system.
 The ports listed in the catalog describe services. Vexa does not open firewall rules
 for them. Keep management ports private, including during first login.
 
+## iMonitor
+
+The [iMonitor 2.2.0 installer](https://github.com/iranmonitor/imonitor/blob/v2.2.0/docs/installer-upgrade.md)
+supports service monitoring and network management. Select **Monitoring → iMonitor** on a
+fresh, dedicated Debian 12/13 or Ubuntu 22.04/24.04 amd64 guest with systemd and QEMU Guest
+Agent. Vexa requires at least 1 vCPU, 1 GiB RAM and a 10 GiB disk. The official installer
+enables a root service in the guest and installs network tools. Review the
+[use license](https://github.com/iranmonitor/imonitor/blob/v2.2.0/LICENSE) before approval.
+
+The guest verifies the upstream release manifest against the pinned SHA-256
+`2ec1fb17bdafb0e5e683df38ceb7be9ddd4bebd5fb0b33ead8df254144d346d9`, then verifies the
+installer and both bundles before invoking the installer in local mode. No tunnels or
+external listeners are configured. This preview checks the service, login route and
+loopback binding. Live guest installation remains unverified.
+
+Forward the guest port with `ssh -N -L 6060:127.0.0.1:6060 admin@guest.example`.
+Open `http://127.0.0.1:6060/admin/login` and sign in as `admin`. Read the initial
+password privately from `/opt/imonitor/initial-password` inside the guest. Change the
+password and remove the file. Review partial changes manually after an error.
+
 ## Webmin
 
 The automatic recipe targets a fresh Debian 12 or 13 or Ubuntu 22.04 or 24.04
@@ -60,4 +80,16 @@ requests for them. Review the latest OS and licensing terms directly with the ve
 | [aaPanel](https://www.aapanel.com/docs/guide/quickstart.html) | The documented bootstrap disables certificate verification and prompts for installation. Obtain and verify a trusted installer separately. Protect its generated management URL, port and credentials. |
 | [3X-UI](https://github.com/MHSanaei/3x-ui/blob/v3.13.0/README.md) | Upstream recommends personal use only and warns against production use. The [sample Compose file](https://github.com/MHSanaei/3x-ui/blob/v3.13.0/docker-compose.yml) requests additional network capabilities. No official hardware minimum was established. |
 
-CGPanel needs an authoritative project URL before an installer or documentation link can be reviewed.
+## CGPanel
+
+[CGPanel 0.8.0](https://github.com/ItzGlace/CGPanel/blob/v0.8.0/docs/INSTALLATION.md)
+is a development alpha for a dedicated Ubuntu 24.04 amd64 guest with systemd and cgroups v2.
+Use an isolated test VM. Its setup requires an explicit public IPv4 address and changes
+SSH, DNS, mail and firewall policy. Check SSH access and keep a console session available.
+Vexa links to the signed APT installation instructions and leaves those choices to the
+administrator. Review the host reserve and planned tenant budgets before sizing the VM.
+
+Restrict HTTPS on TCP 2083 to administrators, verify the initial certificate, then read
+`/root/cgpanel-initial-admin.txt` in the guest and rotate the password. Replace the
+self-signed certificate before routine access. Check the project's service-specific
+port requirements before enabling mail or publishing sites.

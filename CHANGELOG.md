@@ -3,6 +3,13 @@
 All notable changes to Vexa-VM are documented here. The project follows Semantic Versioning after
 the first stable release.
 
+## 0.3.1 - 2026-12-31
+
+- Replace the pointer with the V and VM console mark across the workspace, sign-in screen, console and app icons.
+- Add a [verified iMonitor 2.2.0 preview recipe and CGPanel setup guide](docs/CATALOG-PANELS.md). CGPanel requires an operator to confirm guest networking, SSH and firewall changes.
+- Bundle local logos for all 30 catalog entries. Detect [operating system logos](docs/ISO-ICONS.md) in the image library and VM wizard, with a disc icon for unknown media.
+- Keep database schema 12. This patch requires no VM or network reconfiguration.
+
 ## 0.3.0 - 2026-12-29
 
 ### Upgrade and data preservation

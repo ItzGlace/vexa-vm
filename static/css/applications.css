@@ -71,7 +71,8 @@
 .market-row-brief { display: block; font-size: 12px; }
 .market-row-brief, .market-version { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .market-icon { width: 28px; height: 28px; display: grid; place-items: center; color: var(--muted); }
-.market-icon svg { width: 24px; height: 24px; }
+.market-icon svg, .market-icon img { width: 24px; height: 24px; object-fit: contain; }
+[data-theme="dark"] .market-icon:has(svg:not(.icon), img) { background: #f5f8fc; border-radius: 5px; }
 .market-icon .icon { color: var(--accent); }
 .market-row .market-arrow { width: 16px; color: var(--muted); }
 .market-state { font-size: 12px; font-weight: 550; display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }

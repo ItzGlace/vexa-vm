@@ -23,14 +23,14 @@ and audit trail.
 
 It is designed for operators who want a self-hosted, open-source alternative to closed VM
 management panels without assembling a separate frontend, API, job runner, and console proxy.
-Version `0.3.0` manages one KVM node. It is not yet a drop-in replacement for multi-node clustering,
+Version `0.3.1` manages one KVM node. It is not yet a drop-in replacement for multi-node clustering,
 live migration, or distributed storage in Proxmox VE, VMware vSphere, or OpenStack.
 
 ![Vexa-VM node overview](docs/screenshots/overall.png)
 
-## Upgrading to 0.3.0
+## Upgrading to 0.3.1
 
-Read the [upgrade checklist](docs/UPGRADE-0.3.md) before changing a node. This release stops the legacy 1 TiB rewrite. It preserves stored values, including real 1 TiB contracts. Recover an overwritten allowance only from a trusted record. Schema 12 requires a matching database backup for rollback.
+Read the [upgrade checklist](docs/UPGRADE-0.3.md) before changing a node. The patch keeps schema 12 and the existing traffic allowances. It adds [iMonitor and CGPanel](docs/CATALOG-PANELS.md), local catalog artwork and [automatic ISO branding](docs/ISO-ICONS.md).
 
 ## Why Vexa VM
 
@@ -85,10 +85,10 @@ password exactly once.
 
 ### Debian package
 
-Download `vexa-vm_0.3.0_amd64.deb` from the matching GitHub release, then:
+Download `vexa-vm_0.3.1_amd64.deb` from the matching GitHub release, then:
 
 ```bash
-sudo apt install ./vexa-vm_0.3.0_amd64.deb
+sudo apt install ./vexa-vm_0.3.1_amd64.deb
 ```
 
 ### APT repository

@@ -3,6 +3,16 @@ import { readFileSync, existsSync } from "node:fs";
 import assert from "node:assert/strict";
 
 const templates = JSON.parse(readFileSync("src/routes/api/image_templates.json", "utf8"));
+const images = [
+  [{ id: "driver", name: "Driver ISO", os_family: "virtio-win", available: true, architecture: "x86_64" }, "windows"],
+  [{ id: "missing", name: "Unverified driver", os_family: "virtio-win", available: false, architecture: "x86_64" }, "windows"],
+  [{ name: "Custom WindowsServer2025_x64" }, "windows"],
+  [{ name: "chr-7.17.img", os_family: "linux" }, "mikrotik"],
+  [{ name: "Custom", os_family: "linux", slug: "debian-13" }, "debian"],
+  [{ name: "Custom", local_path: "/images/Ubuntu24.04-desktop.iso" }, "ubuntu"],
+  [{ name: "Custom", source_url: "https://example.org/Rocky-9.qcow2?copy=ubuntu" }, "rockylinux"],
+  [{ name: "Darwin", slug: "../fake.svg\" onerror=\"alert(1)" }, "disc"],
+];
 const content = readFileSync("templates/isos.html", "utf8").split("{% block content %}")[1].split("{% endblock content %}")[0];
 const executablePath = [
   process.env.CHROME_PATH, "/usr/bin/google-chrome", "/usr/bin/chromium",
@@ -26,14 +36,12 @@ try {
           <body data-page="isos">${content}<script src="/static/js/app.js"></script>
           <script src="/static/js/admin.js"></script><script src="/static/js/images.js"></script></body>` });
       }
+      if (/^\/static\/images\/os\/[a-z]+\.svg$/.test(path)) return route.fulfill({ path: "." + path });
       if (["/static/css/app.css", "/static/css/admin.css", "/static/js/app.js", "/static/js/admin.js", "/static/js/images.js"].includes(path)) {
         return route.fulfill({ path: "." + path });
       }
       if (path === "/api/v1/isos" && request.method() === "GET") {
-        return route.fulfill({ json: { templates, items: [
-          { id: "driver", name: "Driver ISO", os_family: "virtio-win", available: true, architecture: "x86_64" },
-          { id: "missing", name: "Unverified driver", os_family: "virtio-win", available: false, architecture: "x86_64" },
-        ] } });
+        return route.fulfill({ json: { templates, items: images.map(([item], i) => ({ id: String(i), ...item })) } });
       }
       if (request.method() === "POST") {
         requests.push([path, request.postDataJSON(), request.headers()["x-csrf-token"]]);
@@ -42,6 +50,18 @@ try {
       return route.fulfill({ json: {} });
     });
     await page.goto("http://127.0.0.1/isos");
+    const logos = page.locator("#image-grid img[data-os-logo]");
+    await logos.first().waitFor();
+    assert.deepEqual(await logos.evaluateAll(async icons => {
+      await Promise.all(icons.map(icon => icon.decode()));
+      return icons.map(icon => icon.dataset.osLogo);
+    }), images.map(([, brand]) => brand));
+    assert.equal(await page.locator("#image-grid [onerror]").count(), 0);
+    assert.deepEqual(await page.evaluate(items => items.map(item => {
+      const box = document.createElement("div");
+      box.innerHTML = window.VexaPanel.imageLogo(item);
+      return box.firstChild.dataset.osLogo;
+    }), templates), templates.map(item => ({ "virtio-win": "windows", rocky: "rockylinux" })[item.os_family] || item.os_family));
     const form = page.locator("#image-import-form");
     const field = (name) => form.locator('[name="' + name + '"]');
     await page.locator("[data-open-image-dialog]").first().click();
